@@ -1,0 +1,36 @@
+appId: com.zyvora.machinecontrol
+productName: ZYVORA
+directories:
+  output: dist
+files:
+  - out/**/*
+  - package.json
+  - "!**/*.map"
+  - "!**/*.d.ts"
+  - "!**/*.md"
+  - "!**/test{,s}/**/*"
+  - "!**/__test{,s}/**/*"
+asar: true
+compression: normal
+electronLanguages:
+  - en-US
+afterPack: scripts/after-pack.cjs
+win:
+  icon: src/renderer/public/zyvora.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+  executableName: ZYVORA
+nsis:
+  artifactName: ZYVORA-${version}-setup.${ext}
+  installerIcon: src/renderer/public/zyvora.ico
+  uninstallerIcon: src/renderer/public/zyvora.ico
+  installerHeaderIcon: src/renderer/public/zyvora.ico
+  shortcutName: ZYVORA
+  uninstallDisplayName: ZYVORA
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  differentialPackage: false

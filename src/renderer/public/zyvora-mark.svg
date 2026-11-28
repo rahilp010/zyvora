@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="background" x1="30" y1="24" x2="225" y2="230" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#243D5E"/>
+      <stop offset="1" stop-color="#101A2D"/>
+    </linearGradient>
+    <linearGradient id="gem" x1="57" y1="58" x2="205" y2="214" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B9F3E4"/>
+      <stop offset="1" stop-color="#4DBDB7"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#background)" stroke="#48617C" stroke-width="3"/>
+  <path d="M128 34 183 84 223 112 128 222 33 112 73 84 128 34Z" fill="url(#gem)"/>
+  <path d="M128 34 73 84 183 84 128 34Z" fill="#F0C873"/>
+  <path d="m73 84-40 28h63L73 84Z" fill="#6EDBC9"/>
+  <path d="m73 84 23 28h64l23-28H73Z" fill="#A4ECDD"/>
+  <path d="m183 84-23 28h63l-40-28Z" fill="#70D9CA"/>
+  <path d="m33 112 63 0 32 110-95-110Z" fill="#39B3B0"/>
+  <path d="m96 112 64 0-32 110-32-110Z" fill="#9BE8D7"/>
+  <path d="m160 112 63 0-95 110 32-110Z" fill="#55C7BE"/>
+  <path d="M33 112h190M73 84h110" stroke="#D9FFF5" stroke-opacity=".72" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M105 143h46l-46 39h46" stroke="#17334A" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

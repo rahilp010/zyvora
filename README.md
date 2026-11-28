@@ -113,7 +113,21 @@ npm run build
 npm audit
 ```
 
-`npm run build` creates app bundles in `out\`. It does **not** create a signed Windows installer. `npm run preview` launches the built app for local verification.
+Build and package for Windows x64:
+
+```powershell
+npm run build:win
+```
+
+The NSIS installer is written to `dist\` (for example, `ZYVORA-0.1.0-setup.exe`). It uses 7-Zip LZMA compression to reduce the distributed size, so packaging can take several minutes. For faster local builds, run `npm run build:win:unpacked` (the legacy alias `npm run build:win:dir` also works). It creates `dist\win-unpacked\ZYVORA.exe` and its runtime files without creating an installer or compressing the application payload. Run `npm run build:win:portable` for a portable executable. `npm run build` alone creates app bundles in `out\`; `npm run preview` launches the built app for local verification.
+
+The Windows directory build is mostly the Electron runtime; avoid deleting runtime or Chromium files to chase smaller output because that can break rendering or remove required notices. Renderer dependencies already bundled into the UI are not copied again into the app archive.
+
+The renderer libraries and `zod` validation code are bundled into the application outputs and kept out of packaged `node_modules`. The `afterPack` hook writes their license texts to `resources\THIRD-PARTY-NOTICES.txt`; Electron and Chromium notices remain in the packaged application. If another library is bundled into the main or renderer process, include its package name in `BUNDLED_APP_PACKAGES` in `scripts\after-pack.cjs` so its license is collected. The hook preserves existing license files.
+
+The Windows app starts maximized with the native File/Edit menu removed. The ZYVORA diamond mark is shared by the app icon, titlebar, favicon, navigation, status bar and installer. Its SVG source is `src\renderer\public\zyvora-mark.svg`; regenerate the Windows icon after changing the mark with `powershell -ExecutionPolicy Bypass -File scripts\generate-brand-icon.ps1`.
+
+The installer is **unsigned** unless a valid Windows code-signing certificate is configured. A Windows security warning may appear for an unsigned development build; do not treat this build as production-distributed software. Signing, update delivery and production acceptance are not configured.
 
 ## 5. Troubleshooting
 
