@@ -1,31 +1,96 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Schibsted Grotesk";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("./fonts/schibsted-grotesk-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Schibsted Grotesk";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("./fonts/schibsted-grotesk-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+  src: url("./fonts/jetbrains-mono-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+  src: url("./fonts/jetbrains-mono-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 @theme {
-  --font-sans: 'Segoe UI', Arial, sans-serif;
-  --color-ink: #202c41;
-  --color-muted: #8290a4;
-  --color-line: #e8ecf2;
-  --color-navy: #172338;
-  --color-brand: #4667ba;
-  --color-brand-dark: #3554a1;
-  --shadow-card: 0 3px 14px rgba(37, 53, 78, 0.035), 0 1px 2px rgba(37, 53, 78, 0.035);
-  --shadow-modal: 0 24px 80px rgba(26, 38, 61, 0.22);
-  --shadow-statusbar: 0 -3px 12px rgba(31, 45, 68, 0.035);
+  --font-sans: "Schibsted Grotesk", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  --color-ground: #f6f6f3;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f9f9f7;
+  --color-rail: #15171b;
+  --color-rail-raised: #1e2128;
+  --color-rail-line: #282c35;
+
+  --color-ink: #15171b;
+  --color-ink-secondary: #4c525e;
+  --color-muted: #646b78;
+  --color-line: #e3e4df;
+  --color-line-subtle: #ecece7;
+  --color-line-strong: #cdd0c9;
+
+  --color-brand: #234b82;
+  --color-brand-dark: #1a3964;
+  --color-brand-soft: #eef3fa;
+  --color-gem-teal: #0f766e;
+
+  --color-ok: #16795a;
+  --color-warn: #9a5b13;
+  --color-danger: #b91c1c;
+
+  --shadow-card: 0 1px 2px rgba(21, 23, 27, 0.04);
+  --shadow-modal: 0 24px 64px rgba(15, 17, 21, 0.22);
+  --shadow-statusbar: 0 -1px 0 rgba(227, 228, 223, 1);
 }
 
 @layer base {
   :root {
     color: var(--color-ink);
-    background-color: #f5f7fa;
+    background-color: var(--color-ground);
+    font-family: var(--font-sans);
+    font-size: 14px;
     font-synthesis: none;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
+    caret-color: var(--color-brand);
+  }
+
+  ::selection {
+    background-color: rgba(35, 75, 130, 0.16);
+    color: var(--color-ink);
   }
 
   body {
     margin: 0;
     min-width: 360px;
     min-height: 100vh;
+    background-color: var(--color-ground);
+    color: var(--color-ink);
   }
 
   @media (min-width: 768px) {
@@ -49,19 +114,143 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 3px solid rgba(75, 111, 199, 0.3);
+    outline: 2px solid var(--color-brand);
     outline-offset: 2px;
   }
 
   button:disabled {
     cursor: not-allowed !important;
-    opacity: 0.48;
+    opacity: 0.45;
+  }
+
+  input[type="range"] {
+    accent-color: var(--color-brand);
+  }
+
+  input[type="checkbox"] {
+    accent-color: var(--color-brand);
+    width: 15px;
+    height: 15px;
+  }
+
+  *::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: rgba(76, 82, 94, 0.26);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+    transition: background-color 150ms ease;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(35, 75, 130, 0.68);
+    background-image: linear-gradient(180deg, rgba(35, 75, 130, 0.78), rgba(15, 118, 110, 0.78));
+    background-origin: border-box;
+    background-clip: content-box;
+  }
+
+  *::-webkit-scrollbar-thumb:horizontal:hover {
+    background-image: linear-gradient(90deg, rgba(35, 75, 130, 0.78), rgba(15, 118, 110, 0.78));
+  }
+
+  *::-webkit-scrollbar-thumb:active {
+    background-image: none;
+    background-color: #234b82;
+  }
+
+  *::-webkit-scrollbar-corner {
+    background: transparent;
   }
 }
 
-@utility scrollbar-navy {
-  scrollbar-width: thin;
-  scrollbar-color: #39475d transparent;
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(76, 82, 94, 0.34) transparent;
+  }
+
+  .scrollbar-rail {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(154, 162, 177, 0.28) transparent;
+  }
+}
+
+@utility scrollbar-rail {
+  &::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background-color: rgba(154, 162, 177, 0.26);
+    border-radius: 9999px;
+    border: 1.5px solid transparent;
+    background-clip: content-box;
+  }
+
+  &::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(137, 176, 230, 0.56);
+  }
+
+  &::-webkit-scrollbar-thumb:active {
+    background-color: #89b0e6;
+  }
+}
+
+@utility heading-tricolor {
+  background-image: linear-gradient(100deg, #15171b 0%, #234b82 52%, #0f766e 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@keyframes toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toast-progress {
+  from {
+    width: 100%;
+  }
+  to {
+    width: 0%;
+  }
+}
+
+.toast-glass {
+  background: rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  backdrop-filter: blur(18px) saturate(165%);
+  box-shadow:
+    0 14px 36px rgba(21, 23, 27, 0.14),
+    0 2px 6px rgba(21, 23, 27, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  animation: toast-enter 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.toast-progress {
+  animation-name: toast-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

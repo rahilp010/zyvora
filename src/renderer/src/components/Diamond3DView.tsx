@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { DiamondDimensions, FacetParameter } from '../../../shared/contracts';
+import { PANEL_CLASS } from './UiPrimitives';
 
 interface Diamond3DViewProps {
   shape: string;
@@ -53,18 +54,13 @@ function buildDiamondGeometry(shape: string, dims: DiamondDimensions): THREE.Buf
     const c0 = pt(rCulet, a0, yCulet);
     const c1 = pt(rCulet, a1, yCulet);
 
-    // Table fan
     pushTri([0, yTable, 0], t1, t0);
-    // Crown quad (2 tris)
     pushTri(t0, t1, gt1);
     pushTri(t0, gt1, gt0);
-    // Girdle quad
     pushTri(gt0, gt1, gb1);
     pushTri(gt0, gb1, gb0);
-    // Pavilion quad
     pushTri(gb0, gb1, c1);
     pushTri(gb0, c1, c0);
-    // Culet cap
     pushTri([0, yCulet, 0], c0, c1);
   }
 
@@ -98,7 +94,7 @@ export function Diamond3DView({
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(container.clientWidth || 420, container.clientHeight || 290);
-    renderer.setClearColor(0xf7f9fd, 1);
+    renderer.setClearColor(0xf6f6f3, 1);
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
@@ -114,13 +110,13 @@ export function Diamond3DView({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.autoRotate = true;
-    controls.autoRotateSpeed = 1.1;
+    controls.autoRotateSpeed = 1.0;
 
-    scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+    scene.add(new THREE.AmbientLight(0xffffff, 0.82));
     const key = new THREE.DirectionalLight(0xffffff, 1.3);
     key.position.set(12, 20, 14);
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0x88afff, 0.75);
+    const rim = new THREE.DirectionalLight(0x88afff, 0.65);
     rim.position.set(-14, -8, -12);
     scene.add(rim);
 
@@ -166,13 +162,13 @@ export function Diamond3DView({
       const crystal = new THREE.Mesh(
         geom,
         new THREE.MeshPhysicalMaterial({
-          color: 0xdceeff,
-          emissive: 0x3f64ad,
+          color: 0xe3eefb,
+          emissive: 0x234b82,
           emissiveIntensity: 0.12,
           roughness: 0.08,
           metalness: 0.15,
           transparent: true,
-          opacity: 0.84,
+          opacity: 0.85,
           flatShading: true,
         }),
       );
@@ -181,7 +177,7 @@ export function Diamond3DView({
 
     const edges = new THREE.LineSegments(
       new THREE.EdgesGeometry(geom, 6),
-      new THREE.LineBasicMaterial({ color: 0x3b599e }),
+      new THREE.LineBasicMaterial({ color: 0x234b82 }),
     );
     group.add(edges);
 
@@ -199,7 +195,7 @@ export function Diamond3DView({
               : -dimensions.totalDepthMm * 0.45;
       const pin = new THREE.Mesh(
         new THREE.SphereGeometry(0.42, 12, 12),
-        new THREE.MeshBasicMaterial({ color: 0xd98e2b }),
+        new THREE.MeshBasicMaterial({ color: 0xd97706 }),
       );
       pin.position.set(Math.cos(az) * radius, y, Math.sin(az) * radius);
       group.add(pin);
@@ -207,24 +203,24 @@ export function Diamond3DView({
   }, [shape, dimensions, facets, selectedFacetId, wireframeOnly]);
 
   return (
-    <div className="rounded-[8px] border border-[#e5eaf2] bg-[#fafbfd] p-3">
-      <div className="mb-2 flex items-center justify-between">
+    <div className={`${PANEL_CLASS} p-4`}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <strong className="text-[10px] font-bold text-[#35435a]">3D Parametric Diamond Geometry (Three.js)</strong>
-          <p className="m-0 text-[8px] text-[#8895a9]">
+          <strong className="text-[14px] font-semibold text-ink">3D Parametric Geometry</strong>
+          <p className="mt-0.5 mb-0 font-mono text-[12px] text-muted tabular-nums">
             {shape} · {facets.length} facets · Table {dimensions.tablePercent}% · Crown {dimensions.crownAngleDeg}° / Pav {dimensions.pavilionAngleDeg}°
           </p>
         </div>
         <button
           type="button"
           onClick={() => setWireframeOnly((v) => !v)}
-          className="cursor-pointer rounded-[5px] border border-[#e2e7ee] bg-white px-2 py-1 text-[8px] font-semibold text-[#536eae] hover:bg-[#f4f7fc]"
+          className="cursor-pointer rounded-[6px] border border-line-strong bg-surface px-2.5 py-1 text-[12px] font-medium text-brand transition-colors hover:bg-surface-subtle"
         >
-          {wireframeOnly ? 'Shaded + Facets' : 'Wireframe Only'}
+          {wireframeOnly ? 'Shaded + facets' : 'Wireframe only'}
         </button>
       </div>
-      <div ref={containerRef} className={`${heightClass} w-full overflow-hidden rounded-[6px] border border-[#e6ebf3] bg-[#f7f9fd]`} />
-      <p className="mt-2 mb-0 text-[8px] text-[#8d99a9]">
+      <div ref={containerRef} className={`${heightClass} w-full overflow-hidden rounded-[6px] border border-line bg-ground`} />
+      <p className="mt-2.5 mb-0 text-[12px] text-muted">
         Geometry preview visualizes proportions and facet targets; approve revision before generating production programs.
       </p>
     </div>

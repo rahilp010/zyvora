@@ -6,8 +6,8 @@ import {
   Play,
   Plus,
   ShieldCheck,
+  Slice,
   Square,
-  Zap,
 } from 'lucide-react';
 import type { DashboardSnapshot, MachineProgram } from '../../../shared/contracts';
 import { Machine3DView } from '../components/Machine3DView';
@@ -24,7 +24,6 @@ import {
   TH_CLASS,
   formatTime,
   getStateLabel,
-  getStateTone,
 } from '../components/UiPrimitives';
 
 export function CuttingPage({
@@ -63,24 +62,24 @@ export function CuttingPage({
   return (
     <>
       <Callout
-        tone="blue"
-        icon={<Zap size={18} />}
-        title="Automatic Cutting Workflow — Validated Programs & Supervised Execution"
+        tone="neutral"
+        icon={<Slice size={18} strokeWidth={1.65} />}
+        title="Automatic cutting workflow — validated programs & supervised execution"
         message="Generate hashed cutting programs from diamond geometry and approved cutting recipes, verify axis envelope bounds, preview the 3D toolpath, and execute via controller state transitions."
       />
 
-      <section className="mb-[14px] grid grid-cols-1 gap-[14px] lg:grid-cols-[minmax(0,1.1fr)_minmax(320px,0.9fr)]">
-        <div className={`${PANEL_CLASS} p-[17px]`}>
-          <PanelHeading title="1. Generate & validate cutting program" subtitle="Binds job, diamond geometry revision, cutting recipe & calibration version" />
-          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-            <label className="flex flex-col gap-1 text-[8px] font-semibold text-[#69768a]">
-              <span>Program Name</span>
-              <input className={INPUT_CLASS} value={programName} onChange={(e) => setProgramName(e.target.value)} />
+      <section className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(320px,0.9fr)]">
+        <div className={`${PANEL_CLASS} p-5`}>
+          <PanelHeading title="Generate & validate cutting program" subtitle="Binds job, diamond geometry revision, cutting recipe & calibration version" />
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <label className="flex flex-col gap-1.5 text-[12px] font-medium text-ink-secondary">
+              <span>Program name</span>
+              <input className={`${INPUT_CLASS} font-mono`} value={programName} onChange={(e) => setProgramName(e.target.value)} />
             </label>
-            <label className="flex flex-col gap-1 text-[8px] font-semibold text-[#69768a]">
-              <span>Production Job</span>
+            <label className="flex flex-col gap-1.5 text-[12px] font-medium text-ink-secondary">
+              <span>Production job</span>
               <select className={INPUT_CLASS} value={jobId} onChange={(e) => setJobId(e.target.value)}>
-                <option value="">Unlinked / Standalone</option>
+                <option value="">Unlinked / standalone</option>
                 {snapshot.jobs.map((j) => (
                   <option key={j.id} value={j.id}>
                     {j.jobNumber} · {j.shape}
@@ -88,8 +87,8 @@ export function CuttingPage({
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-[8px] font-semibold text-[#69768a]">
-              <span>Diamond Geometry</span>
+            <label className="flex flex-col gap-1.5 text-[12px] font-medium text-ink-secondary">
+              <span>Diamond geometry</span>
               <select className={INPUT_CLASS} value={diamondId} onChange={(e) => setDiamondId(e.target.value)}>
                 {snapshot.diamonds.map((d) => (
                   <option key={d.id} value={d.id}>
@@ -98,8 +97,8 @@ export function CuttingPage({
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-[8px] font-semibold text-[#69768a]">
-              <span>Cutting Recipe</span>
+            <label className="flex flex-col gap-1.5 text-[12px] font-medium text-ink-secondary">
+              <span>Cutting recipe</span>
               <select className={INPUT_CLASS} value={recipeId} onChange={(e) => setRecipeId(e.target.value)}>
                 {cuttingRecipes.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -109,7 +108,7 @@ export function CuttingPage({
               </select>
             </label>
           </div>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-3.5 flex flex-wrap gap-2">
             <Button
               disabled={busy || !programName.trim()}
               onClick={() =>
@@ -126,7 +125,7 @@ export function CuttingPage({
                 }, 'Cutting program generated.')
               }
             >
-              <Plus size={14} /> Generate & Hash Program
+              <Plus size={15} strokeWidth={1.75} /> Generate &amp; hash program
             </Button>
             {selectedProgram && selectedProgram.approvalStatus !== 'Approved' && (
               <Button
@@ -139,15 +138,15 @@ export function CuttingPage({
                   )
                 }
               >
-                <ShieldCheck size={14} /> Approve Loaded Program
+                <ShieldCheck size={15} strokeWidth={1.65} /> Approve loaded program
               </Button>
             )}
           </div>
 
           {cuttingPrograms.length > 0 && (
-            <div className="mt-3 border-t border-[#eff1f5] pt-3">
-              <label className="flex flex-col gap-1 text-[8px] font-semibold text-[#69768a]">
-                <span>Select Loaded Cutting Program</span>
+            <div className="mt-4 border-t border-line-subtle pt-3.5">
+              <label className="flex flex-col gap-1.5 text-[12px] font-medium text-ink-secondary">
+                <span>Loaded cutting program</span>
                 <select
                   className={INPUT_CLASS}
                   value={selectedProgram?.id ?? ''}
@@ -161,48 +160,48 @@ export function CuttingPage({
                 </select>
               </label>
               {selectedProgram && (
-                <div className="mt-2 rounded-[6px] border border-[#edf0f5] bg-[#fafbfd] p-2.5 text-[8.5px] text-[#5e6c82]">
+                <div className="mt-2.5 rounded-[6px] border border-line bg-surface-subtle p-3 text-[12.5px] text-ink-secondary">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span>
-                      SHA-256 Hash: <strong className="font-mono text-[#35435a]">{selectedProgram.programHash}</strong> · Cal: {selectedProgram.calibrationVersion}
+                      SHA-256 hash: <strong className="font-mono text-ink">{selectedProgram.programHash}</strong> · Cal: {selectedProgram.calibrationVersion}
                     </span>
                     <StatusBadge
                       label={`${selectedProgram.validationStatus} · ${selectedProgram.approvalStatus}`}
                       tone={selectedProgram.validationStatus === 'Valid' ? 'success' : 'warning'}
                     />
                   </div>
-                  <p className="mt-1 mb-0 text-[8px] text-[#7c899d]">{selectedProgram.validationNotes.join(' ')}</p>
+                  <p className="mt-1.5 mb-0 text-[12px] text-muted">{selectedProgram.validationNotes.join(' ')}</p>
                 </div>
               )}
             </div>
           )}
         </div>
 
-        <div className={`${PANEL_CLASS} p-[17px]`}>
-          <PanelHeading title="2. Pre-flight interlocks & execution" subtitle="Controller state transitions & real-time feedback monitor" />
+        <div className={`${PANEL_CLASS} p-5`}>
+          <PanelHeading title="Pre-flight interlocks & execution" subtitle="Controller state transitions & real-time feedback monitor" />
           <div className="flex flex-col">
-            <InterlockRow label="Controller Connected" value={connected ? 'Online' : 'Offline'} tone={connected ? 'success' : 'warning'} />
-            <InterlockRow label="All Axes Referenced" value={allHomed ? 'Homed' : 'Reference Required'} tone={allHomed ? 'success' : 'warning'} />
-            <InterlockRow label="Safety Circuit" value={safetyOk ? 'Healthy (Sim)' : 'Not Cleared'} tone={safetyOk ? 'success' : 'danger'} />
-            <InterlockRow label="Program Loaded & Validated" value={selectedProgram ? `${selectedProgram.waypoints.length} steps` : 'None'} tone={selectedProgram ? 'success' : 'neutral'} />
+            <InterlockRow label="Controller connected" value={connected ? 'Online' : 'Offline'} tone={connected ? 'success' : 'warning'} />
+            <InterlockRow label="All axes referenced" value={allHomed ? 'Homed' : 'Reference required'} tone={allHomed ? 'success' : 'warning'} />
+            <InterlockRow label="Safety circuit" value={safetyOk ? 'Healthy (Sim)' : 'Not cleared'} tone={safetyOk ? 'success' : 'danger'} />
+            <InterlockRow label="Program loaded & validated" value={selectedProgram ? `${selectedProgram.waypoints.length} steps` : 'None'} tone={selectedProgram ? 'success' : 'neutral'} />
           </div>
 
-          <div className="mt-3 rounded-[7px] border border-[#edf0f5] bg-[#fafbfd] p-3">
-            <div className="mb-1.5 flex items-center justify-between">
-              <strong className="text-[9px] text-[#35435a]">
-                Machine State: {getStateLabel(snapshot.machine.state, snapshot.machine.simulation)}
+          <div className="mt-3.5 rounded-[6px] border border-line bg-surface-subtle p-3.5">
+            <div className="mb-2 flex items-center justify-between">
+              <strong className="text-[13px] font-semibold text-ink">
+                State: {getStateLabel(snapshot.machine.state, snapshot.machine.simulation)}
               </strong>
-              <span className="text-[9px] font-bold text-[#4968b6] tabular-nums">{snapshot.machine.programProgress}%</span>
+              <span className="font-mono text-[13px] font-semibold text-brand tabular-nums">{snapshot.machine.programProgress}%</span>
             </div>
             <ProgressBar progress={snapshot.machine.programProgress} />
-            <div className="mt-2 flex flex-wrap gap-3 text-[8px] text-[#7a879b] tabular-nums">
+            <div className="mt-2.5 flex flex-wrap gap-4 font-mono text-[12px] text-ink-secondary tabular-nums">
               <span>Spindle: {snapshot.spindle.measuredRpm} RPM</span>
               <span>Temp: {snapshot.sensors.spindleTempC.toFixed(1)} °C</span>
               <span>Vib: {snapshot.sensors.vibrationMmS.toFixed(2)} mm/s</span>
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-3.5 flex flex-wrap items-center gap-2">
             <Button
               disabled={!canStart}
               onClick={() =>
@@ -210,28 +209,30 @@ export function CuttingPage({
                 void onAction(() => window.zyvora.startProgramExecution(selectedProgram.id), `Started cutting program ${selectedProgram.name}.`)
               }
             >
-              <Play size={14} /> Start Execution
+              <Play size={14} strokeWidth={1.65} /> Start execution
             </Button>
             {isRunning && (
               <Button variant="secondary" disabled={busy} onClick={() => void onAction(() => window.zyvora.holdExecution(), 'Program placed in Feed Hold.')}>
-                <Pause size={14} /> Feed Hold
+                <Pause size={14} strokeWidth={1.65} /> Feed hold
               </Button>
             )}
             {isHeld && (
               <Button disabled={busy} onClick={() => void onAction(() => window.zyvora.resumeExecution(), 'Program resumed.')}>
-                <Play size={14} /> Resume
+                <Play size={14} strokeWidth={1.65} /> Resume
               </Button>
             )}
             {(isRunning || isHeld) && (
-              <Button variant="danger" disabled={busy} onClick={() => void onAction(() => window.zyvora.abortExecution(), 'Program aborted safely.')}>
-                <Square size={14} /> Abort Run
-              </Button>
+              <div className="ml-auto">
+                <Button variant="danger" disabled={busy} onClick={() => void onAction(() => window.zyvora.abortExecution(), 'Program aborted safely.')}>
+                  <Square size={14} strokeWidth={1.75} /> Abort run
+                </Button>
+              </div>
             )}
           </div>
         </div>
       </section>
 
-      <section className="mb-[14px] grid grid-cols-1 gap-[14px] lg:grid-cols-[minmax(0,1.2fr)_minmax(280px,0.8fr)]">
+      <section className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(300px,0.8fr)]">
         <div>
           <Machine3DView
             axes={snapshot.axes}
@@ -241,11 +242,11 @@ export function CuttingPage({
             rotaryAxisEnabled={snapshot.machine.rotaryAxisEnabled}
             waypoints={selectedProgram?.waypoints ?? []}
             activeStepProgress={previewProgress}
-            heightClass="h-[290px]"
+            heightClass="h-[300px]"
           />
           {selectedProgram && (
-            <div className={`${PANEL_CLASS} mt-2 flex items-center gap-3 px-4 py-2.5`}>
-              <span className="text-[8px] font-bold text-[#7c899d]">SIMULATE TOOLPATH SCRUBBER</span>
+            <div className={`${PANEL_CLASS} mt-2.5 flex items-center gap-3 px-4 py-2.5`}>
+              <span className="text-[12px] font-medium text-ink-secondary">Simulate toolpath scrubber</span>
               <input
                 type="range"
                 min={0}
@@ -255,19 +256,19 @@ export function CuttingPage({
                 onChange={(e) => setSimStep(Number(e.target.value))}
                 className="flex-1"
               />
-              <span className="text-[9px] font-semibold text-[#4968b6] tabular-nums">{previewProgress}%</span>
+              <span className="font-mono text-[13px] font-semibold text-brand tabular-nums">{previewProgress}%</span>
             </div>
           )}
         </div>
 
-        <div className={`${PANEL_CLASS} overflow-hidden p-[17px]`}>
+        <div className={`${PANEL_CLASS} overflow-hidden p-5`}>
           <PanelHeading title="Program waypoints" subtitle="Validated X / Y / Z / A motion coordinates" />
-          <div className="max-h-[300px] overflow-auto rounded-[6px] border border-[#edf0f5]">
+          <div className="max-h-[320px] overflow-auto rounded-[6px] border border-line">
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr>
                   <th className={TH_CLASS}>#</th>
-                  <th className={TH_CLASS}>CMD</th>
+                  <th className={TH_CLASS}>Command</th>
                   <th className={TH_CLASS}>X / Y / Z</th>
                   <th className={TH_CLASS}>RPM</th>
                 </tr>
@@ -275,14 +276,14 @@ export function CuttingPage({
               <tbody>
                 {(selectedProgram?.waypoints ?? []).map((wp) => (
                   <tr key={wp.step} className="group">
-                    <td className={TD_CLASS}>{wp.step}</td>
+                    <td className={`${TD_CLASS} font-mono text-[12px]`}>{wp.step}</td>
                     <td className={TD_CLASS}>
-                      <strong className="text-[#4968b6]">{wp.command}</strong> · {wp.label}
+                      <strong className="font-mono text-brand">{wp.command}</strong> · {wp.label}
                     </td>
-                    <td className={`${TD_CLASS} tabular-nums`}>
+                    <td className={`${TD_CLASS} font-mono text-[12px] tabular-nums`}>
                       {wp.x.toFixed(2)}, {wp.y.toFixed(2)}, {wp.z.toFixed(2)}
                     </td>
-                    <td className={TD_CLASS}>{wp.spindleRpm}</td>
+                    <td className={`${TD_CLASS} font-mono tabular-nums`}>{wp.spindleRpm}</td>
                   </tr>
                 ))}
                 {!selectedProgram && (
@@ -297,30 +298,30 @@ export function CuttingPage({
       </section>
 
       <div className={`${PANEL_CLASS} overflow-hidden`}>
-        <div className="px-4 pt-4 pb-2">
+        <div className="px-5 pt-5 pb-2">
           <PanelHeading title="Cutting & execution history" subtitle="Auditable run log with following error & thermal peaks" />
         </div>
         <div className="w-full overflow-x-auto">
           <table className="w-full border-collapse text-left">
             <thead>
               <tr>
-                <th className={TH_CLASS}>OPERATION</th>
-                <th className={TH_CLASS}>MODE</th>
-                <th className={TH_CLASS}>STATUS</th>
-                <th className={TH_CLASS}>PROGRESS</th>
-                <th className={TH_CLASS}>MAX ERR (µM)</th>
-                <th className={TH_CLASS}>PEAK TEMP</th>
-                <th className={TH_CLASS}>STARTED</th>
+                <th className={TH_CLASS}>Operation</th>
+                <th className={TH_CLASS}>Mode</th>
+                <th className={TH_CLASS}>Status</th>
+                <th className={TH_CLASS}>Progress</th>
+                <th className={TH_CLASS}>Max err (µm)</th>
+                <th className={TH_CLASS}>Peak temp</th>
+                <th className={TH_CLASS}>Started</th>
               </tr>
             </thead>
             <tbody>
               {snapshot.executionRuns.slice(0, 8).map((run) => (
                 <tr key={run.id} className="group">
                   <td className={TD_CLASS}>
-                    <div className="flex items-center gap-1.5">
-                      <FileCode2 size={13} className="text-[#5c77ba]" />
-                      <strong className="text-[#35435a]">{run.operationType}</strong>
-                      <span className="text-[#8d99a9]">({run.operator})</span>
+                    <div className="flex items-center gap-2">
+                      <FileCode2 size={15} strokeWidth={1.65} className="text-brand" />
+                      <strong className="font-semibold text-ink">{run.operationType}</strong>
+                      <span className="text-muted">({run.operator})</span>
                     </div>
                   </td>
                   <td className={TD_CLASS}>{run.mode}</td>
@@ -330,17 +331,17 @@ export function CuttingPage({
                       tone={run.status === 'Completed' ? 'success' : run.status === 'Faulted' || run.status === 'Aborted' ? 'danger' : 'warning'}
                     />
                   </td>
-                  <td className={TD_CLASS}>{run.progress}%</td>
-                  <td className={TD_CLASS}>{(run.maxFollowingErrorMm * 1000).toFixed(2)} µm</td>
-                  <td className={TD_CLASS}>{run.peakTempC.toFixed(1)} °C</td>
+                  <td className={`${TD_CLASS} font-mono tabular-nums`}>{run.progress}%</td>
+                  <td className={`${TD_CLASS} font-mono tabular-nums`}>{(run.maxFollowingErrorMm * 1000).toFixed(2)} µm</td>
+                  <td className={`${TD_CLASS} font-mono tabular-nums`}>{run.peakTempC.toFixed(1)} °C</td>
                   <td className={TD_CLASS}>{formatTime(run.startedAt)}</td>
                 </tr>
               ))}
               {snapshot.executionRuns.length === 0 && (
                 <tr>
                   <td className={TD_CLASS} colSpan={7}>
-                    <span className="flex items-center gap-1.5 text-[#8d99a9]">
-                      <CheckCircle2 size={14} /> No automatic execution runs recorded yet. Connect, reference axes, and start a program above.
+                    <span className="flex items-center gap-2 text-muted">
+                      <CheckCircle2 size={15} strokeWidth={1.65} /> No automatic execution runs recorded yet. Connect, reference axes, and start a program above.
                     </span>
                   </td>
                 </tr>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Crosshair, ScanLine, ShieldCheck, Video, VideoOff } from 'lucide-react';
+import { Camera, Crosshair, Home, ScanLine, ShieldCheck, Video, VideoOff } from 'lucide-react';
 import type { DashboardSnapshot, VisionInspection } from '../../../shared/contracts';
+import { formatErrorMessage, useToast } from '../components/ToastBar';
 import {
   Button,
   Callout,
@@ -22,6 +23,7 @@ export function VisionPage({
   busy: boolean;
   onAction: (action: () => Promise<unknown>, success: string) => Promise<boolean>;
 }) {
+  const toast = useToast();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -33,7 +35,6 @@ export function VisionPage({
   const [inspectionType, setInspectionType] = useState<VisionInspection['inspectionType']>('Alignment');
   const [notes, setNotes] = useState('Coaxial alignment & optical girdle check');
 
-  // Optical detection parameters (simulated target + detected values)
   const [simMisalignX, setSimMisalignX] = useState(0.18);
   const [simMisalignY, setSimMisalignY] = useState(-0.14);
   const [simOrientDeg, setSimOrientDeg] = useState(3.4);
@@ -47,14 +48,16 @@ export function VisionPage({
     result: 'Pass' | 'Review' | 'Fail';
   } | null>(null);
 
-  // Camera calibration form
   const camCal = snapshot.cameraCalibration;
   const [pixelToMm, setPixelToMm] = useState(camCal.pixelToMmScale);
   const [repeatabilityUm, setRepeatabilityUm] = useState(camCal.repeatabilityUm);
 
   const diamond = snapshot.diamonds.find((d) => d.id === selectedDiamondId) ?? snapshot.diamonds[0];
+  const requiredAlignmentAxes = snapshot.machine.rotaryAxisEnabled ? ['X', 'Y', 'A'] : ['X', 'Y'];
+  const axesReferenced = requiredAlignmentAxes.every(
+    (axisId) => snapshot.axes.find((a) => a.axis === axisId)?.homed,
+  );
 
-  // Draw optical microscope viewport & reticle overlay
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -70,15 +73,13 @@ export function VisionPage({
       if (cameraMode === 'usb' && videoRef.current && videoRef.current.readyState >= 2) {
         ctx.drawImage(videoRef.current, 0, 0, w, h);
       } else {
-        // Synthetic darkfield coaxial microscope view
         const bg = ctx.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, w * 0.65);
-        bg.addColorStop(0, '#1e2c44');
-        bg.addColorStop(1, '#0e1624');
+        bg.addColorStop(0, '#1D222B');
+        bg.addColorStop(1, '#111317');
         ctx.fillStyle = bg;
         ctx.fillRect(0, 0, w, h);
 
-        // Grid ticks
-        ctx.strokeStyle = 'rgba(130, 155, 198, 0.14)';
+        ctx.strokeStyle = 'rgba(180, 192, 212, 0.12)';
         ctx.lineWidth = 1;
         for (let x = 0; x < w; x += 32) {
           ctx.beginPath();
@@ -93,7 +94,6 @@ export function VisionPage({
           ctx.stroke();
         }
 
-        // Draw mounted diamond projection with simulated offset & orientation
         const pxPerMm = 26;
         const cx = w / 2 + simMisalignX * pxPerMm;
         const cy = h / 2 - simMisalignY * pxPerMm;
@@ -104,7 +104,6 @@ export function VisionPage({
         ctx.translate(cx, cy);
         ctx.rotate((simOrientDeg * Math.PI) / 180);
 
-        // Girdle outline (8 or 16 facets)
         ctx.beginPath();
         for (let i = 0; i < 16; i += 1) {
           const a = (i / 16) * Math.PI * 2;
@@ -114,13 +113,12 @@ export function VisionPage({
           else ctx.lineTo(x, y);
         }
         ctx.closePath();
-        ctx.fillStyle = 'rgba(165, 210, 255, 0.18)';
+        ctx.fillStyle = 'rgba(137, 176, 230, 0.16)';
         ctx.fill();
-        ctx.strokeStyle = '#7bb4ff';
+        ctx.strokeStyle = '#89B0E6';
         ctx.lineWidth = 2;
         ctx.stroke();
 
-        // Table octagon
         ctx.beginPath();
         for (let i = 0; i < 8; i += 1) {
           const a = (i / 8) * Math.PI * 2;
@@ -130,12 +128,11 @@ export function VisionPage({
           else ctx.lineTo(x, y);
         }
         ctx.closePath();
-        ctx.strokeStyle = '#b9dcff';
+        ctx.strokeStyle = '#D6E6FA';
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
-        // Facet lines
-        ctx.strokeStyle = 'rgba(185, 220, 255, 0.45)';
+        ctx.strokeStyle = 'rgba(214, 230, 250, 0.42)';
         ctx.lineWidth = 1;
         for (let i = 0; i < 8; i += 1) {
           const a = (i / 8) * Math.PI * 2;
@@ -147,8 +144,7 @@ export function VisionPage({
         ctx.restore();
       }
 
-      // Optical reticle crosshair (fixed optical axis center)
-      ctx.strokeStyle = 'rgba(244, 185, 75, 0.78)';
+      ctx.strokeStyle = 'rgba(217, 119, 6, 0.85)';
       ctx.lineWidth = 1;
       ctx.setLineDash([5, 4]);
       ctx.beginPath();
@@ -159,19 +155,18 @@ export function VisionPage({
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Scale bar (1.0 mm)
-      ctx.fillStyle = '#e8eef9';
+      ctx.fillStyle = '#E5E8EE';
       ctx.fillRect(18, h - 22, 26, 3);
-      ctx.font = '10px Segoe UI, sans-serif';
-      ctx.fillText(`1.00 mm (${camCal.version})`, 50, h - 17);
+      ctx.font = '11px "JetBrains Mono", Consolas, monospace';
+      ctx.fillText(`1.00 mm (${camCal.version})`, 52, h - 17);
 
       if (detected) {
-        ctx.fillStyle = '#4ad19f';
-        ctx.font = 'bold 11px Segoe UI, sans-serif';
+        ctx.fillStyle = '#34D399';
+        ctx.font = '600 11px "JetBrains Mono", Consolas, monospace';
         ctx.fillText(
           `DETECTED ΔX=${detected.offsetXMm.toFixed(3)}mm ΔY=${detected.offsetYMm.toFixed(3)}mm θ=${detected.orientationDeg.toFixed(2)}° (${detected.confidenceScore}%)`,
           16,
-          22,
+          24,
         );
       }
 
@@ -204,9 +199,14 @@ export function VisionPage({
       }
       setCameraMode('usb');
       setUsbStatus('USB optical feed active');
+      toast.success('USB optical camera feed connected.');
     } catch (err) {
-      setUsbStatus(`No USB camera available (${err instanceof Error ? err.message : 'unavailable'}); using calibrated synthetic microscope.`);
+      const msg = formatErrorMessage(err, 'Camera unavailable');
+      setUsbStatus(`No USB camera available (${msg}); using calibrated synthetic microscope.`);
       setCameraMode('synthetic');
+      toast.warning(`USB camera unavailable (${msg}). Using calibrated synthetic microscope.`, {
+        title: 'Camera fallback active',
+      });
     }
   };
 
@@ -227,29 +227,34 @@ export function VisionPage({
       confidenceScore: conf,
       result: withinTol ? 'Pass' : 'Review',
     });
+    toast.info(`Optical detection complete (${conf}% confidence).`, { title: 'Vision analysis' });
+  };
+
+  const saveInspectionSnapshot = async (alignmentApplied: boolean) => {
+    if (!detected) return;
+    const dataUrl = canvasRef.current?.toDataURL('image/png');
+    return window.zyvora.saveVisionInspection({
+      jobId: selectedJobId || null,
+      diamondId: selectedDiamondId || null,
+      inspectionType,
+      offsetXMm: detected.offsetXMm,
+      offsetYMm: detected.offsetYMm,
+      orientationDeg: detected.orientationDeg,
+      measuredDiameterMm: detected.measuredDiameterMm,
+      measuredTablePercent: detected.measuredTablePercent,
+      confidenceScore: detected.confidenceScore,
+      alignmentApplied,
+      imageDataUrl: dataUrl,
+      result: detected.result,
+      inspectedBy: snapshot.profile.activeOperator,
+      notes,
+    });
   };
 
   const captureAndSave = async (alignmentApplied: boolean) => {
     if (!detected) return;
-    const dataUrl = canvasRef.current?.toDataURL('image/png');
     await onAction(
-      () =>
-        window.zyvora.saveVisionInspection({
-          jobId: selectedJobId || null,
-          diamondId: selectedDiamondId || null,
-          inspectionType,
-          offsetXMm: detected.offsetXMm,
-          offsetYMm: detected.offsetYMm,
-          orientationDeg: detected.orientationDeg,
-          measuredDiameterMm: detected.measuredDiameterMm,
-          measuredTablePercent: detected.measuredTablePercent,
-          confidenceScore: detected.confidenceScore,
-          alignmentApplied,
-          imageDataUrl: dataUrl,
-          result: detected.result,
-          inspectedBy: snapshot.profile.activeOperator,
-          notes,
-        }),
+      () => saveInspectionSnapshot(alignmentApplied),
       'Saved vision inspection & PNG snapshot to local disk.',
     );
   };
@@ -257,26 +262,26 @@ export function VisionPage({
   return (
     <>
       <Callout
-        tone="blue"
-        icon={<Camera size={18} />}
-        title="Camera & Vision System — Alignment, Orientation Detection & Optical Measurement"
+        tone="neutral"
+        icon={<Camera size={18} strokeWidth={1.65} />}
+        title="Camera & vision system — alignment, orientation detection & optical measurement"
         message="Vision coordinates carry camera calibration version and confidence score. Camera-derived alignment offsets require operator review and bounds checks before updating work zero."
       />
 
-      <section className="mb-[14px] grid grid-cols-1 gap-[14px] lg:grid-cols-[minmax(0,1.15fr)_minmax(310px,0.85fr)]">
-        <div className={`${PANEL_CLASS} p-[17px]`}>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <section className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(310px,0.85fr)]">
+        <div className={`${PANEL_CLASS} p-5`}>
+          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5">
             <div>
-              <h2 className="m-0 text-[12px] font-bold text-[#35435a]">Optical Alignment Viewport</h2>
-              <p className="mt-1 mb-0 text-[8.5px] text-[#8895a9]">{usbStatus} · Calibration: {camCal.version}</p>
+              <h2 className="m-0 text-[15px] font-semibold text-ink">Optical alignment viewport</h2>
+              <p className="mt-0.5 mb-0 text-[12px] text-muted">{usbStatus} · Calibration: {camCal.version}</p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button variant="secondary" onClick={() => void toggleUsbCamera()}>
-                {cameraMode === 'usb' ? <VideoOff size={14} /> : <Video size={14} />}
-                {cameraMode === 'usb' ? 'Use Synthetic Microscope' : 'Connect USB Camera'}
+                {cameraMode === 'usb' ? <VideoOff size={15} strokeWidth={1.65} /> : <Video size={15} strokeWidth={1.65} />}
+                {cameraMode === 'usb' ? 'Use synthetic microscope' : 'Connect USB camera'}
               </Button>
               <Button onClick={runOpticalDetection}>
-                <ScanLine size={14} /> Detect Orientation & Measure
+                <ScanLine size={15} strokeWidth={1.65} /> Detect orientation &amp; measure
               </Button>
             </div>
           </div>
@@ -286,44 +291,44 @@ export function VisionPage({
             ref={canvasRef}
             width={620}
             height={320}
-            className="w-full rounded-[7px] border border-[#dce3ef] bg-[#0e1624]"
+            className="w-full rounded-[6px] border border-line bg-[#111317]"
           />
 
-          <div className="mt-3 grid grid-cols-3 gap-2.5">
-            <label className="flex flex-col gap-1 text-[8px] font-semibold text-[#69768a]">
-              <span>Simulated ΔX Offset ({simMisalignX.toFixed(2)} mm)</span>
+          <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <label className="flex flex-col gap-1.5 text-[12px] font-medium text-ink-secondary">
+              <span className="font-mono tabular-nums">Simulated ΔX ({simMisalignX.toFixed(2)} mm)</span>
               <input type="range" min={-2} max={2} step={0.02} value={simMisalignX} onChange={(e) => setSimMisalignX(Number(e.target.value))} />
             </label>
-            <label className="flex flex-col gap-1 text-[8px] font-semibold text-[#69768a]">
-              <span>Simulated ΔY Offset ({simMisalignY.toFixed(2)} mm)</span>
+            <label className="flex flex-col gap-1.5 text-[12px] font-medium text-ink-secondary">
+              <span className="font-mono tabular-nums">Simulated ΔY ({simMisalignY.toFixed(2)} mm)</span>
               <input type="range" min={-2} max={2} step={0.02} value={simMisalignY} onChange={(e) => setSimMisalignY(Number(e.target.value))} />
             </label>
-            <label className="flex flex-col gap-1 text-[8px] font-semibold text-[#69768a]">
-              <span>Rotation Δθ ({simOrientDeg.toFixed(1)}°)</span>
+            <label className="flex flex-col gap-1.5 text-[12px] font-medium text-ink-secondary">
+              <span className="font-mono tabular-nums">Rotation Δθ ({simOrientDeg.toFixed(1)}°)</span>
               <input type="range" min={-15} max={15} step={0.2} value={simOrientDeg} onChange={(e) => setSimOrientDeg(Number(e.target.value))} />
             </label>
           </div>
         </div>
 
-        <div className="flex flex-col gap-[14px]">
-          <div className={`${PANEL_CLASS} p-[17px]`}>
-            <PanelHeading title="Optical Measurement & Alignment Gate" subtitle="Review confidence & bounds before applying work offset" />
-            <div className="mb-3 grid grid-cols-2 gap-2">
-              <label className="flex flex-col gap-1 text-[8px] font-semibold text-[#69768a]">
-                <span>Linked Job</span>
+        <div className="flex flex-col gap-4">
+          <div className={`${PANEL_CLASS} p-5`}>
+            <PanelHeading title="Optical measurement & alignment gate" subtitle="Review confidence & bounds before applying work offset" />
+            <div className="mb-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="flex flex-col gap-1.5 text-[12px] font-medium text-ink-secondary">
+                <span>Linked job</span>
                 <select className={INPUT_CLASS} value={selectedJobId} onChange={(e) => setSelectedJobId(e.target.value)}>
                   <option value="">None</option>
                   {snapshot.jobs.map((j) => <option key={j.id} value={j.id}>{j.jobNumber}</option>)}
                 </select>
               </label>
-              <label className="flex flex-col gap-1 text-[8px] font-semibold text-[#69768a]">
-                <span>Linked Diamond</span>
+              <label className="flex flex-col gap-1.5 text-[12px] font-medium text-ink-secondary">
+                <span>Linked diamond</span>
                 <select className={INPUT_CLASS} value={selectedDiamondId} onChange={(e) => setSelectedDiamondId(e.target.value)}>
                   {snapshot.diamonds.map((d) => <option key={d.id} value={d.id}>{d.internalReference}</option>)}
                 </select>
               </label>
-              <label className="flex flex-col gap-1 text-[8px] font-semibold text-[#69768a]">
-                <span>Capture Type</span>
+              <label className="flex flex-col gap-1.5 text-[12px] font-medium text-ink-secondary">
+                <span>Capture type</span>
                 <select className={INPUT_CLASS} value={inspectionType} onChange={(e) => setInspectionType(e.target.value as VisionInspection['inspectionType'])}>
                   <option>Alignment</option>
                   <option>Optical measurement</option>
@@ -331,36 +336,59 @@ export function VisionPage({
                   <option>After capture</option>
                 </select>
               </label>
-              <label className="flex flex-col gap-1 text-[8px] font-semibold text-[#69768a]">
+              <label className="flex flex-col gap-1.5 text-[12px] font-medium text-ink-secondary">
                 <span>Notes</span>
                 <input className={INPUT_CLASS} value={notes} onChange={(e) => setNotes(e.target.value)} />
               </label>
             </div>
 
             {detected ? (
-              <div className="rounded-[7px] border border-[#e3eaf6] bg-[#f4f7fd] p-3 text-[8.5px]">
-                <div className="mb-2 flex items-center justify-between">
-                  <strong className="text-[#35435a]">Confidence: {detected.confidenceScore}%</strong>
+              <div className="rounded-[6px] border border-line bg-surface-subtle p-3.5 text-[12.5px]">
+                <div className="mb-2.5 flex items-center justify-between">
+                  <strong className="font-mono text-ink">Confidence: {detected.confidenceScore}%</strong>
                   <StatusBadge label={detected.result} tone={detected.result === 'Pass' ? 'success' : 'warning'} />
                 </div>
-                <div className="grid grid-cols-2 gap-1.5 text-[#536178] tabular-nums">
-                  <span>Center ΔX: <strong>{detected.offsetXMm.toFixed(3)} mm</strong></span>
-                  <span>Center ΔY: <strong>{detected.offsetYMm.toFixed(3)} mm</strong></span>
-                  <span>Orientation Δθ: <strong>{detected.orientationDeg.toFixed(2)}°</strong></span>
-                  <span>Diameter: <strong>{detected.measuredDiameterMm.toFixed(3)} mm</strong></span>
-                  <span>Table Ratio: <strong>{detected.measuredTablePercent}%</strong></span>
-                  <span>Cal Version: <strong>{camCal.version}</strong></span>
+                <div className="grid grid-cols-1 gap-2 font-mono text-[12px] text-ink-secondary tabular-nums sm:grid-cols-2">
+                  <span>Center ΔX: <strong className="text-ink">{detected.offsetXMm.toFixed(3)} mm</strong></span>
+                  <span>Center ΔY: <strong className="text-ink">{detected.offsetYMm.toFixed(3)} mm</strong></span>
+                  <span>Orientation Δθ: <strong className="text-ink">{detected.orientationDeg.toFixed(2)}°</strong></span>
+                  <span>Diameter: <strong className="text-ink">{detected.measuredDiameterMm.toFixed(3)} mm</strong></span>
+                  <span>Table ratio: <strong className="text-ink">{detected.measuredTablePercent}%</strong></span>
+                  <span>Cal version: <strong className="text-ink">{camCal.version}</strong></span>
                 </div>
-                <div className="mt-3 flex flex-wrap gap-2">
+                {snapshot.machine.connected && !axesReferenced && (
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[#F3DFB8] bg-[#FFFDF8] px-3 py-2 text-[12px] text-warn">
+                    <span>Reference {requiredAlignmentAxes.join('/')} axes before applying work zero offsets.</span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void onAction(() => window.zyvora.homeAllAxes(), 'All enabled axes referenced to home.')
+                      }
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-[5px] border border-[#E2C285] bg-white px-2.5 py-1 text-[12px] font-medium text-warn hover:not-disabled:bg-[#FEF7EA]"
+                    >
+                      <Home size={12} strokeWidth={1.65} /> Reference axes
+                    </button>
+                  </div>
+                )}
+
+                <div className="mt-3.5 flex flex-wrap gap-2">
                   <Button
                     disabled={busy}
                     onClick={() => void captureAndSave(false)}
                   >
-                    <Camera size={14} /> Save Inspection Snapshot
+                    <Camera size={14} strokeWidth={1.65} /> Save inspection snapshot
                   </Button>
                   <Button
                     variant="secondary"
-                    disabled={busy || !snapshot.machine.connected || detected.confidenceScore < 80}
+                    disabled={busy || !snapshot.machine.connected || !axesReferenced || detected.confidenceScore < 80}
+                    title={
+                      !snapshot.machine.connected
+                        ? 'Connect controller first'
+                        : !axesReferenced
+                          ? `Reference ${requiredAlignmentAxes.join('/')} axes before applying work zero`
+                          : undefined
+                    }
                     onClick={() =>
                       void onAction(async () => {
                         await window.zyvora.applyVisionAlignment({
@@ -368,34 +396,34 @@ export function VisionPage({
                           offsetYMm: detected.offsetYMm,
                           offsetADeg: snapshot.machine.rotaryAxisEnabled ? detected.orientationDeg : undefined,
                         });
-                        await captureAndSave(true);
+                        await saveInspectionSnapshot(true);
                         return 'Optical alignment applied to X/Y work coordinates and snapshot saved.';
                       }, 'Alignment offset applied.')
                     }
                   >
-                    <Crosshair size={14} /> Apply Alignment to Work Zero
+                    <Crosshair size={14} strokeWidth={1.65} /> Apply alignment to work zero
                   </Button>
                 </div>
               </div>
             ) : (
-              <p className="text-[9px] text-[#8d99a9]">Click "Detect Orientation & Measure" to run optical analysis on the active view.</p>
+              <p className="text-[12.5px] text-muted">Click &ldquo;Detect orientation &amp; measure&rdquo; to run optical analysis on the active view.</p>
             )}
           </div>
 
-          <div className={`${PANEL_CLASS} p-[17px]`}>
-            <PanelHeading title="Camera & Transform Calibration" subtitle={`${camCal.cameraName} · ${camCal.lensSpec}`} />
-            <div className="grid grid-cols-2 gap-2">
-              <label className="flex flex-col gap-1 text-[8px] font-semibold text-[#69768a]">
-                <span>Pixel Scale (mm/px)</span>
-                <input type="number" step={0.0005} className={INPUT_CLASS} value={pixelToMm} onChange={(e) => setPixelToMm(Number(e.target.value))} />
+          <div className={`${PANEL_CLASS} p-5`}>
+            <PanelHeading title="Camera & transform calibration" subtitle={`${camCal.cameraName} · ${camCal.lensSpec}`} />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="flex flex-col gap-1.5 text-[12px] font-medium text-ink-secondary">
+                <span>Pixel scale (mm/px)</span>
+                <input type="number" step={0.0005} className={`${INPUT_CLASS} font-mono tabular-nums`} value={pixelToMm} onChange={(e) => setPixelToMm(Number(e.target.value))} />
               </label>
-              <label className="flex flex-col gap-1 text-[8px] font-semibold text-[#69768a]">
+              <label className="flex flex-col gap-1.5 text-[12px] font-medium text-ink-secondary">
                 <span>Repeatability (µm)</span>
-                <input type="number" step={0.1} className={INPUT_CLASS} value={repeatabilityUm} onChange={(e) => setRepeatabilityUm(Number(e.target.value))} />
+                <input type="number" step={0.1} className={`${INPUT_CLASS} font-mono tabular-nums`} value={repeatabilityUm} onChange={(e) => setRepeatabilityUm(Number(e.target.value))} />
               </label>
             </div>
-            <div className="mt-2.5 flex items-center justify-between">
-              <span className="text-[8px] text-[#7a879b]">Active: {camCal.version} (target: {camCal.calibrationTarget})</span>
+            <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-[12px] text-muted">Active: {camCal.version} ({camCal.calibrationTarget})</span>
               <Button
                 variant="secondary"
                 disabled={busy}
@@ -419,7 +447,7 @@ export function VisionPage({
                   )
                 }
               >
-                <ShieldCheck size={14} /> Save Cal Revision
+                <ShieldCheck size={14} strokeWidth={1.65} /> Save cal revision
               </Button>
             </div>
           </div>
@@ -427,40 +455,40 @@ export function VisionPage({
       </section>
 
       <div className={`${PANEL_CLASS} overflow-hidden`}>
-        <div className="px-4 pt-4 pb-2">
+        <div className="px-5 pt-5 pb-2">
           <PanelHeading title="Saved vision inspections & captured images" subtitle="Images stored outside SQLite on disk with calibrated measurement records" />
         </div>
         <div className="w-full overflow-x-auto">
           <table className="w-full border-collapse text-left">
             <thead>
               <tr>
-                <th className={TH_CLASS}>TYPE</th>
-                <th className={TH_CLASS}>OFFSETS (ΔX, ΔY, θ)</th>
-                <th className={TH_CLASS}>DIAMETER / TABLE</th>
-                <th className={TH_CLASS}>CONFIDENCE</th>
-                <th className={TH_CLASS}>RESULT</th>
-                <th className={TH_CLASS}>SNAPSHOT PATH</th>
-                <th className={TH_CLASS}>RECORDED</th>
+                <th className={TH_CLASS}>Type</th>
+                <th className={TH_CLASS}>Offsets (ΔX, ΔY, θ)</th>
+                <th className={TH_CLASS}>Diameter / table</th>
+                <th className={TH_CLASS}>Confidence</th>
+                <th className={TH_CLASS}>Result</th>
+                <th className={TH_CLASS}>Snapshot path</th>
+                <th className={TH_CLASS}>Recorded</th>
               </tr>
             </thead>
             <tbody>
               {snapshot.inspections.map((ins) => (
                 <tr key={ins.id} className="group">
                   <td className={TD_CLASS}>
-                    <strong className="text-[#35435a]">{ins.inspectionType}</strong>
-                    <div className="text-[7.5px] text-[#8d99a9]">Cal {ins.cameraCalibrationVersion}</div>
+                    <strong className="font-semibold text-ink">{ins.inspectionType}</strong>
+                    <div className="font-mono text-[11.5px] text-muted">Cal {ins.cameraCalibrationVersion}</div>
                   </td>
-                  <td className={`${TD_CLASS} tabular-nums`}>
+                  <td className={`${TD_CLASS} font-mono tabular-nums`}>
                     {ins.offsetXMm.toFixed(3)}, {ins.offsetYMm.toFixed(3)} mm · {ins.orientationDeg.toFixed(2)}°
                   </td>
-                  <td className={`${TD_CLASS} tabular-nums`}>
+                  <td className={`${TD_CLASS} font-mono tabular-nums`}>
                     {ins.measuredDiameterMm.toFixed(3)} mm · {ins.measuredTablePercent}%
                   </td>
-                  <td className={TD_CLASS}>{ins.confidenceScore}%</td>
+                  <td className={`${TD_CLASS} font-mono tabular-nums`}>{ins.confidenceScore}%</td>
                   <td className={TD_CLASS}>
                     <StatusBadge label={ins.result} tone={ins.result === 'Pass' ? 'success' : 'warning'} />
                   </td>
-                  <td className={`${TD_CLASS} max-w-[180px] truncate font-mono text-[7.5px]`}>{ins.imagePath ?? 'No image'}</td>
+                  <td className={`${TD_CLASS} max-w-[200px] truncate font-mono text-[12px]`}>{ins.imagePath ?? 'No image'}</td>
                   <td className={TD_CLASS}>{formatTime(ins.createdAt)}</td>
                 </tr>
               ))}

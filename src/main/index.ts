@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu } from 'electron';
+import { app, BrowserWindow, dialog, Menu } from 'electron';
 import { join } from 'node:path';
 import { AppDatabase } from './database';
 import { HardwareGateway } from './hardware/services/HardwareGateway';
@@ -6,6 +6,14 @@ import { registerIpcHandlers } from './ipc';
 
 let database: AppDatabase;
 const gateway = new HardwareGateway();
+
+process.on('uncaughtException', (error) => {
+  console.error('[ZYVORA main uncaughtException]', error);
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[ZYVORA main unhandledRejection]', reason);
+});
 
 function createWindow() {
   const window = new BrowserWindow({
@@ -40,55 +48,62 @@ function createWindow() {
   }
 }
 
-app.whenReady().then(async () => {
-  Menu.setApplicationMenu(null);
-  database = new AppDatabase(join(app.getPath('userData'), 'zyvora.sqlite'));
+app.whenReady()
+  .then(async () => {
+    Menu.setApplicationMenu(null);
+    database = new AppDatabase(join(app.getPath('userData'), 'zyvora.sqlite'));
 
-  const profile = database.getDiscoveryProfile();
-  await gateway.selectAdapter(profile.controllerAdapter, profile.controllerEndpoint);
-  gateway.setTestRigMode(profile.testRigMode);
-  gateway.setRotaryAxisEnabled(profile.rotaryAxisEnabled);
-  database.getAxisConfigs().forEach((cfg) => {
-    try {
-      gateway.setAxisConfiguration(cfg);
-    } catch {
-      // ignore invalid legacy config
-    }
-  });
-
-  registerIpcHandlers(database, gateway);
-  createWindow();
-
-  if (profile.operatingMode === 'production') {
-    void (async () => {
+    const profile = database.getDiscoveryProfile();
+    await gateway.selectAdapter(profile.controllerAdapter, profile.controllerEndpoint);
+    gateway.setTestRigMode(profile.testRigMode);
+    gateway.setRotaryAxisEnabled(profile.rotaryAxisEnabled);
+    database.getAxisConfigs().forEach((cfg) => {
       try {
-        await gateway.connect({
-          adapterId: profile.realControllerAdapter,
-          endpoint: profile.realControllerEndpoint,
-          rotaryAxisEnabled: profile.rotaryAxisEnabled,
-          testRigMode: profile.testRigMode,
-        });
-        database.recordHardwareProbe(
-          'hw-controller-primary',
-          true,
-          `Auto-connected to ${profile.realControllerAdapter} @ ${profile.realControllerEndpoint}`,
-          0,
-          new Date().toISOString(),
-        );
-      } catch (reason) {
-        const message = reason instanceof Error ? reason.message : 'Controller did not respond on startup.';
-        try {
-          database.recordHardwareProbe('hw-controller-primary', false, message, 0, new Date().toISOString());
-        } catch {
-          // ignore if db closed on quick exit
-        }
+        gateway.setAxisConfiguration(cfg);
+      } catch {
+        // ignore invalid legacy config
       }
-    })();
-  }
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+
+    registerIpcHandlers(database, gateway);
+    createWindow();
+
+    if (profile.operatingMode === 'production') {
+      void (async () => {
+        try {
+          await gateway.connect({
+            adapterId: profile.realControllerAdapter,
+            endpoint: profile.realControllerEndpoint,
+            rotaryAxisEnabled: profile.rotaryAxisEnabled,
+            testRigMode: profile.testRigMode,
+          });
+          database.recordHardwareProbe(
+            'hw-controller-primary',
+            true,
+            `Auto-connected to ${profile.realControllerAdapter} @ ${profile.realControllerEndpoint}`,
+            0,
+            new Date().toISOString(),
+          );
+        } catch (reason) {
+          const message = reason instanceof Error ? reason.message : 'Controller did not respond on startup.';
+          try {
+            database.recordHardwareProbe('hw-controller-primary', false, message, 0, new Date().toISOString());
+          } catch {
+            // ignore if db closed on quick exit
+          }
+        }
+      })();
+    }
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  })
+  .catch((error) => {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error('[ZYVORA startup error]', error);
+    dialog.showErrorBox('ZYVORA Startup Error', `Failed to initialize the local machine workspace:\n\n${message}`);
+    app.quit();
   });
-});
 
 app.on('before-quit', () => {
   void gateway.disconnect();

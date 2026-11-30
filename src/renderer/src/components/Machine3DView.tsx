@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { AxisStatus, ProgramWaypoint, SpindleStatus } from '../../../shared/contracts';
-import { StatusBadge } from './UiPrimitives';
+import { PANEL_CLASS, StatusBadge } from './UiPrimitives';
 
 interface Machine3DViewProps {
   axes: AxisStatus[];
@@ -59,7 +59,7 @@ export function Machine3DView({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(container.clientWidth || 640, container.clientHeight || 320);
     renderer.shadowMap.enabled = true;
-    renderer.setClearColor(0xf6f8fc, 1);
+    renderer.setClearColor(0xf6f6f3, 1);
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
@@ -79,30 +79,27 @@ export function Machine3DView({
     controls.target.set(0, 12, 0);
     controlsRef.current = controls;
 
-    // Lights
-    scene.add(new THREE.AmbientLight(0xffffff, 0.72));
+    scene.add(new THREE.AmbientLight(0xffffff, 0.78));
     const dirLight = new THREE.DirectionalLight(0xffffff, 1.0);
     dirLight.position.set(80, 140, 90);
     dirLight.castShadow = true;
     scene.add(dirLight);
-    const fillLight = new THREE.DirectionalLight(0xcbdcff, 0.45);
+    const fillLight = new THREE.DirectionalLight(0xd6e2f5, 0.45);
     fillLight.position.set(-90, 40, -60);
     scene.add(fillLight);
 
-    // Base & Grid
-    const grid = new THREE.GridHelper(160, 16, 0xbec9dc, 0xe1e7f2);
+    const grid = new THREE.GridHelper(160, 16, 0xc8cac3, 0xe4e5df);
     grid.position.y = -20;
     scene.add(grid);
 
     const basePlate = new THREE.Mesh(
       new THREE.BoxGeometry(130, 8, 130),
-      new THREE.MeshStandardMaterial({ color: 0x24334d, metalness: 0.35, roughness: 0.6 }),
+      new THREE.MeshStandardMaterial({ color: 0x1e2128, metalness: 0.35, roughness: 0.6 }),
     );
     basePlate.position.y = -24;
     scene.add(basePlate);
 
-    // Gantry Frame Pillars & Crossbeam
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x384b6b, metalness: 0.5, roughness: 0.45 });
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x303540, metalness: 0.5, roughness: 0.45 });
     const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(8, 86, 12), frameMat);
     leftPillar.position.set(-60, 20, -45);
     scene.add(leftPillar);
@@ -113,20 +110,18 @@ export function Machine3DView({
     topBeam.position.set(0, 62, -45);
     scene.add(topBeam);
 
-    // Soft travel envelope wireframe (±50 mm box)
     const envelopeGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(100, 60, 100));
     const envelope = new THREE.LineSegments(
       envelopeGeo,
-      new THREE.LineBasicMaterial({ color: 0x8ea6d8, transparent: true, opacity: 0.45 }),
+      new THREE.LineBasicMaterial({ color: 0x234b82, transparent: true, opacity: 0.35 }),
     );
     envelope.position.set(0, 14, 0);
     scene.add(envelope);
 
-    // Y-Axis Cross Slide + X-Axis Precision Stage
     const yStage = new THREE.Group();
     const yRails = new THREE.Mesh(
       new THREE.BoxGeometry(92, 4, 92),
-      new THREE.MeshStandardMaterial({ color: 0xd9e1ee, metalness: 0.4, roughness: 0.35 }),
+      new THREE.MeshStandardMaterial({ color: 0xdedfd9, metalness: 0.35, roughness: 0.35 }),
     );
     yRails.position.y = -17;
     yStage.add(yRails);
@@ -134,27 +129,25 @@ export function Machine3DView({
     const xCarriage = new THREE.Group();
     const xPlate = new THREE.Mesh(
       new THREE.BoxGeometry(42, 5, 42),
-      new THREE.MeshStandardMaterial({ color: 0x93a4c0, metalness: 0.55, roughness: 0.3 }),
+      new THREE.MeshStandardMaterial({ color: 0x9aa0ac, metalness: 0.55, roughness: 0.3 }),
     );
     xPlate.position.y = -12;
     xCarriage.add(xPlate);
 
-    // Rotary A-Axis Chuck & Dop Holder
     const aChuckGroup = new THREE.Group();
     aChuckGroup.position.set(0, -6, 0);
     const chuckCyl = new THREE.Mesh(
       new THREE.CylinderGeometry(9, 10.5, 8, 24),
-      new THREE.MeshStandardMaterial({ color: 0x526585, metalness: 0.7, roughness: 0.25 }),
+      new THREE.MeshStandardMaterial({ color: 0x454b57, metalness: 0.7, roughness: 0.25 }),
     );
     aChuckGroup.add(chuckCyl);
 
-    // Faceted Diamond Workpiece on Chuck
     const diamondGeo = new THREE.OctahedronGeometry(4.6, 0);
     const diamondMesh = new THREE.Mesh(
       diamondGeo,
       new THREE.MeshStandardMaterial({
-        color: 0xdff2ff,
-        emissive: 0x3b6cb7,
+        color: 0xe8f1fc,
+        emissive: 0x234b82,
         emissiveIntensity: 0.14,
         metalness: 0.2,
         roughness: 0.08,
@@ -167,7 +160,7 @@ export function Machine3DView({
 
     const diamondWire = new THREE.LineSegments(
       new THREE.EdgesGeometry(diamondGeo),
-      new THREE.LineBasicMaterial({ color: 0x4968b6 }),
+      new THREE.LineBasicMaterial({ color: 0x234b82 }),
     );
     diamondWire.position.copy(diamondMesh.position);
     diamondWire.scale.copy(diamondMesh.scale);
@@ -177,43 +170,39 @@ export function Machine3DView({
     yStage.add(xCarriage);
     scene.add(yStage);
 
-    // Z-Axis Vertical Spindle Head + Tool / Scaife Disc
     const zHeadGroup = new THREE.Group();
     const spindleHousing = new THREE.Mesh(
       new THREE.CylinderGeometry(6.5, 6.5, 28, 24),
-      new THREE.MeshStandardMaterial({ color: 0x4968b6, metalness: 0.55, roughness: 0.3 }),
+      new THREE.MeshStandardMaterial({ color: 0x234b82, metalness: 0.55, roughness: 0.3 }),
     );
     spindleHousing.position.y = 28;
     zHeadGroup.add(spindleHousing);
 
     const spindleCollar = new THREE.Mesh(
       new THREE.CylinderGeometry(3.2, 2.2, 10, 20),
-      new THREE.MeshStandardMaterial({ color: 0xc2ccd9, metalness: 0.85, roughness: 0.2 }),
+      new THREE.MeshStandardMaterial({ color: 0xc5c8cf, metalness: 0.85, roughness: 0.2 }),
     );
     spindleCollar.position.y = 10;
     zHeadGroup.add(spindleCollar);
 
     const cuttingWheel = new THREE.Mesh(
       new THREE.CylinderGeometry(11, 11, 1.5, 32),
-      new THREE.MeshStandardMaterial({ color: 0x6f7d95, metalness: 0.75, roughness: 0.25 }),
+      new THREE.MeshStandardMaterial({ color: 0x626977, metalness: 0.75, roughness: 0.25 }),
     );
     cuttingWheel.position.y = 4.5;
-    // Wheel tick mark to visualize rotation
     const wheelStripe = new THREE.Mesh(
       new THREE.BoxGeometry(20, 1.7, 1.2),
-      new THREE.MeshStandardMaterial({ color: 0xf4b94b }),
+      new THREE.MeshStandardMaterial({ color: 0xd97706 }),
     );
     cuttingWheel.add(wheelStripe);
     zHeadGroup.add(cuttingWheel);
 
     scene.add(zHeadGroup);
 
-    // Toolpath group
     const tpGroup = new THREE.Group();
     scene.add(tpGroup);
     toolpathGroupRef.current = tpGroup;
 
-    // Coordinate Axes Helper
     const axesHelper = new THREE.AxesHelper(22);
     axesHelper.position.set(-48, -19.5, 48);
     scene.add(axesHelper);
@@ -228,7 +217,6 @@ export function Machine3DView({
       const zPos = curAxes.find((a) => a.axis === 'Z')?.actualPosition ?? 0;
       const aDeg = curAxes.find((a) => a.axis === 'A')?.actualPosition ?? 0;
 
-      // Smooth interpolation toward controller-reported coordinate
       xCarriage.position.x += (xPos * 0.7 - xCarriage.position.x) * 0.25;
       yStage.position.z += (yPos * 0.7 - yStage.position.z) * 0.25;
       zHeadGroup.position.y += (zPos * 0.7 - zHeadGroup.position.y) * 0.25;
@@ -268,7 +256,6 @@ export function Machine3DView({
     };
   }, []);
 
-  // Update 3D toolpath trajectory when waypoints or progress change
   useEffect(() => {
     const group = toolpathGroupRef.current;
     if (!group) return;
@@ -281,7 +268,7 @@ export function Machine3DView({
     const lineGeo = new THREE.BufferGeometry().setFromPoints(points);
     const line = new THREE.Line(
       lineGeo,
-      new THREE.LineBasicMaterial({ color: 0x4968b6 }),
+      new THREE.LineBasicMaterial({ color: 0x234b82 }),
     );
     group.add(line);
 
@@ -291,7 +278,7 @@ export function Machine3DView({
     );
     const marker = new THREE.Mesh(
       new THREE.SphereGeometry(1.7, 16, 16),
-      new THREE.MeshBasicMaterial({ color: 0xd98e2b }),
+      new THREE.MeshBasicMaterial({ color: 0xd97706 }),
     );
     marker.position.copy(points[activeIdx]);
     group.add(marker);
@@ -319,10 +306,10 @@ export function Machine3DView({
   };
 
   return (
-    <div className="rounded-[8px] border border-[#e5eaf2] bg-[#fafbfd] p-3">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <strong className="text-[10px] font-bold text-[#35435a]">3D Machine Visualization (Three.js)</strong>
+    <div className={`${PANEL_CLASS} p-4`}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <strong className="text-[14px] font-semibold text-ink">3D Machine Envelope</strong>
           <StatusBadge
             label={
               !connected
@@ -343,30 +330,30 @@ export function Machine3DView({
               key={viewKey}
               type="button"
               onClick={() => applyPreset(viewKey)}
-              className={`cursor-pointer rounded-[4px] border px-2 py-1 text-[8px] font-semibold uppercase ${
+              className={`cursor-pointer rounded-[5px] border px-2.5 py-1 text-[12px] font-medium capitalize transition-colors ${
                 preset === viewKey
-                  ? 'border-[#4968b6] bg-[#eef2fc] text-[#3554a1]'
-                  : 'border-[#e2e7ee] bg-white text-[#69768a] hover:bg-[#f5f7fa]'
+                  ? 'border-brand bg-brand-soft text-brand'
+                  : 'border-line bg-surface text-ink-secondary hover:bg-surface-subtle'
               }`}
             >
-              {viewKey === 'tooltip' ? 'Tool-tip' : viewKey}
+              {viewKey === 'tooltip' ? 'Tool-tip' : viewKey === 'iso' ? 'Iso' : viewKey}
             </button>
           ))}
         </div>
       </div>
 
       {webglError ? (
-        <div className={`${heightClass} flex items-center justify-center rounded-[6px] border border-[#e6ebf3] bg-white text-[9px] text-[#7a879b]`}>
+        <div className={`${heightClass} flex items-center justify-center rounded-[6px] border border-line bg-ground text-[13px] text-muted`}>
           3D viewport fallback ({webglError})
         </div>
       ) : (
         <div
           ref={containerRef}
-          className={`${heightClass} w-full overflow-hidden rounded-[6px] border border-[#e6ebf3] bg-[#f6f8fc]`}
+          className={`${heightClass} w-full overflow-hidden rounded-[6px] border border-line bg-ground`}
         />
       )}
 
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[8px] text-[#8895a9]">
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted">
         <span>Drag to orbit · Scroll to zoom · Right-drag to pan</span>
         <span>Visualization aid only — not a safety-rated collision system</span>
       </div>

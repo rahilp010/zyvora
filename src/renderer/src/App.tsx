@@ -1,29 +1,29 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
-  Axis3D,
+  ArrowLeftRight,
+  Axis3d,
   Bell,
-  Boxes,
   Camera,
-  ChevronDown,
   ChevronRight,
-  CircleHelp,
+  ClipboardList,
   Cpu,
-  Ellipsis,
-  FileBarChart2,
-  Gem,
-  LayoutDashboard,
+  Crosshair,
+  Diamond,
+  Disc3,
+  FileText,
+  LayoutGrid,
   Menu,
   Plus,
-  Settings2,
-  Sparkles,
-  Target,
+  Settings,
+  ShieldCheck,
+  Slice,
   X,
-  Zap,
 } from 'lucide-react';
 import type { DashboardSnapshot, Job } from '../../shared/contracts';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { formatErrorMessage, useToast } from './components/ToastBar';
 import {
   Button,
-  EYEBROW_CLASS,
   Field,
   FormActions,
   FormNote,
@@ -31,8 +31,7 @@ import {
   INPUT_CLASS,
   LoadingState,
   Modal,
-  NoticeBanner,
-  PILL_CLASS,
+  StatusDot,
   TEXTAREA_CLASS,
 } from './components/UiPrimitives';
 import { DashboardPage, type PageId } from './features/DashboardPage';
@@ -48,55 +47,68 @@ import { AlarmsPage, ReportsPage, SettingsPage } from './features/SystemPages';
 
 type DialogId = 'job' | 'diamond' | 'calibration' | null;
 
-const navigation: { id: PageId; label: string; icon: typeof LayoutDashboard; group: string }[] = [
-  { id: 'dashboard', label: 'Machine dashboard', icon: LayoutDashboard, group: 'WORKSPACE' },
-  { id: 'machine', label: 'Axis & 3D control', icon: Axis3D, group: 'WORKSPACE' },
-  { id: 'hardware', label: 'Hardware manager', icon: Cpu, group: 'WORKSPACE' },
-  { id: 'diamonds', label: 'Diamond & geometry', icon: Gem, group: 'DESIGN & PROCESS' },
-  { id: 'cutting', label: 'Automatic cutting', icon: Zap, group: 'DESIGN & PROCESS' },
-  { id: 'polishing', label: 'Automatic polishing', icon: Sparkles, group: 'DESIGN & PROCESS' },
-  { id: 'vision', label: 'Camera & vision', icon: Camera, group: 'QUALITY & JOBS' },
-  { id: 'calibration', label: 'Calibration', icon: Target, group: 'QUALITY & JOBS' },
-  { id: 'jobs', label: 'Job management', icon: Boxes, group: 'QUALITY & JOBS' },
-  { id: 'alarms', label: 'Events & alarms', icon: Bell, group: 'SYSTEM' },
-  { id: 'reports', label: 'Reports & PDF', icon: FileBarChart2, group: 'SYSTEM' },
-  { id: 'settings', label: 'Settings & safety', icon: Settings2, group: 'SYSTEM' },
+const navigation: { id: PageId; label: string; icon: typeof LayoutGrid; group: string }[] = [
+  { id: 'dashboard', label: 'Machine dashboard', icon: LayoutGrid, group: 'Workspace' },
+  { id: 'machine', label: 'Axis & 3D control', icon: Axis3d, group: 'Workspace' },
+  { id: 'hardware', label: 'Hardware manager', icon: Cpu, group: 'Workspace' },
+  { id: 'diamonds', label: 'Diamond & geometry', icon: Diamond, group: 'Design & process' },
+  { id: 'cutting', label: 'Automatic cutting', icon: Slice, group: 'Design & process' },
+  { id: 'polishing', label: 'Automatic polishing', icon: Disc3, group: 'Design & process' },
+  { id: 'vision', label: 'Camera & vision', icon: Camera, group: 'Quality & jobs' },
+  { id: 'calibration', label: 'Calibration', icon: Crosshair, group: 'Quality & jobs' },
+  { id: 'jobs', label: 'Job management', icon: ClipboardList, group: 'Quality & jobs' },
+  { id: 'alarms', label: 'Events & alarms', icon: Bell, group: 'System' },
+  { id: 'reports', label: 'Reports & PDF', icon: FileText, group: 'System' },
+  { id: 'settings', label: 'Settings & safety', icon: Settings, group: 'System' },
 ];
 
+const NAV_GROUPS = ['Workspace', 'Design & process', 'Quality & jobs', 'System'] as const;
+
 const pageTitles: Record<PageId, { title: string; subtitle: string }> = {
-  dashboard: { title: 'Machine dashboard', subtitle: 'Live machine status, axis feedback, spindle speed, temperature, alarms and job progress.' },
-  machine: { title: 'Axis control & 3D view', subtitle: 'Manual X/Y/Z/(A) movement, jog controls, homing, work zeroing, limits & controller adapters.' },
-  hardware: { title: 'Hardware manager', subtitle: 'Inspect hardware status, device names, ports, protocols, live telemetry & host port discovery.' },
-  diamonds: { title: 'Diamond design & geometry', subtitle: 'Diamond shape, 3D parametric preview, dimensions, facet angles & polishing parameters.' },
-  cutting: { title: 'Automatic cutting', subtitle: 'Load verified cutting programs, simulate 3D toolpaths, execute operations and monitor feedback.' },
-  polishing: { title: 'Automatic polishing', subtitle: 'Polishing sequences, controlled pressure, spindle speed and real-time process monitoring.' },
-  vision: { title: 'Camera & vision system', subtitle: 'Coaxial camera alignment, diamond orientation detection and optical dimension measurement.' },
-  calibration: { title: 'Calibration & metrology', subtitle: 'Axis calibration, encoder verification, backlash compensation and ±5 µm accuracy testing.' },
-  jobs: { title: 'Job management', subtitle: 'Diamond records, operator details, process history, measurements and PDF job sheets.' },
-  alarms: { title: 'Events & alarms', subtitle: 'Categorized system faults, safety trips and operator acknowledgement log.' },
-  reports: { title: 'Reports & PDF export', subtitle: 'Generate printable PDF production, job sheet & calibration reports or JSON exports.' },
-  settings: { title: 'System settings & discovery', subtitle: 'Hardware discovery worksheet, axis limits, safety checklist (IEC 60204-1 / ISO 13849-1) & backups.' },
+  dashboard: { title: 'Machine dashboard', subtitle: 'Live machine status, axis feedback, spindle speed, temperature, alarms, and job progress.' },
+  machine: { title: 'Axis control & 3D view', subtitle: 'Manual X/Y/Z/(A) movement, jog controls, homing, work zeroing, limits, and controller adapters.' },
+  hardware: { title: 'Hardware manager', subtitle: 'Inspect hardware status, device names, ports, protocols, live telemetry, and host port discovery.' },
+  diamonds: { title: 'Diamond design & geometry', subtitle: 'Diamond shape, 3D parametric preview, dimensions, facet angles, and polishing parameters.' },
+  cutting: { title: 'Automatic cutting', subtitle: 'Load verified cutting programs, simulate 3D toolpaths, execute operations, and monitor feedback.' },
+  polishing: { title: 'Automatic polishing', subtitle: 'Polishing sequences, controlled pressure, spindle speed, and real-time process monitoring.' },
+  vision: { title: 'Camera & vision system', subtitle: 'Coaxial camera alignment, diamond orientation detection, and optical dimension measurement.' },
+  calibration: { title: 'Calibration & metrology', subtitle: 'Axis calibration, encoder verification, backlash compensation, and ±5 µm accuracy testing.' },
+  jobs: { title: 'Job management', subtitle: 'Diamond records, operator details, process history, measurements, and PDF job sheets.' },
+  alarms: { title: 'Events & alarms', subtitle: 'Categorized system faults, safety trips, and operator acknowledgement log.' },
+  reports: { title: 'Reports & PDF export', subtitle: 'Generate printable PDF production, job sheet, and calibration reports or JSON exports.' },
+  settings: { title: 'System settings & discovery', subtitle: 'Hardware discovery worksheet, axis limits, safety checklist (IEC 60204-1 / ISO 13849-1), and backups.' },
 };
 
 function App() {
+  const toast = useToast();
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
   const [page, setPage] = useState<PageId>('dashboard');
   const [dialog, setDialog] = useState<DialogId>(null);
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const lastPollErrorRef = useRef<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
       const current = await window.zyvora.getSnapshot();
       setSnapshot(current);
-      setError('');
+      if (lastPollErrorRef.current !== null) {
+        lastPollErrorRef.current = null;
+        toast.dismissByKey('snapshot-poll');
+      }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Unable to load local machine data.');
+      const message = formatErrorMessage(reason, 'Unable to load local machine data.');
+      if (lastPollErrorRef.current !== message) {
+        lastPollErrorRef.current = message;
+        toast.error(message, {
+          title: 'Workspace sync failed',
+          dedupeKey: 'snapshot-poll',
+          durationMs: 0,
+        });
+      }
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     void refresh();
@@ -104,24 +116,62 @@ function App() {
     return () => window.clearInterval(timer);
   }, [refresh]);
 
+  useEffect(() => {
+    const onUnhandledRejection = (event: PromiseRejectionEvent) => {
+      event.preventDefault();
+      toast.error(formatErrorMessage(event.reason, 'An unexpected asynchronous error occurred.'), {
+        title: 'Unhandled error',
+      });
+    };
+    const onWindowError = (event: ErrorEvent) => {
+      toast.error(formatErrorMessage(event.error ?? event.message, 'An unexpected application error occurred.'), {
+        title: 'Application error',
+      });
+    };
+    window.addEventListener('unhandledrejection', onUnhandledRejection);
+    window.addEventListener('error', onWindowError);
+    return () => {
+      window.removeEventListener('unhandledrejection', onUnhandledRejection);
+      window.removeEventListener('error', onWindowError);
+    };
+  }, [toast]);
+
   const runAction = useCallback(
     async (action: () => Promise<unknown>, successMessage: string): Promise<boolean> => {
       setBusy(true);
-      setError('');
       try {
         const result = await action();
         await refresh();
-        setNotice(typeof result === 'string' ? result : successMessage);
-        window.setTimeout(() => setNotice(''), 3500);
+        const resolvedMessage = typeof result === 'string' ? result : successMessage;
+        if (resolvedMessage.toLowerCase().includes('cancelled')) {
+          toast.info(resolvedMessage, { title: 'Cancelled' });
+        } else {
+          toast.success(resolvedMessage);
+        }
         return true;
       } catch (reason) {
-        setError(reason instanceof Error ? reason.message : 'The requested action could not be completed.');
+        const message = formatErrorMessage(reason, 'The requested action could not be completed.');
+        const offerSimSwitch =
+          snapshot?.machine.operatingMode === 'production' && message.includes('Simulation Mode');
+        toast.error(message, {
+          title: 'Operation failed',
+          ...(offerSimSwitch
+            ? {
+                actionLabel: 'Switch to Simulation',
+                onAction: () =>
+                  void runAction(
+                    () => window.zyvora.switchOperatingMode('simulation'),
+                    'Switched to Simulation Mode (virtual controller connected).',
+                  ),
+              }
+            : {}),
+        });
         return false;
       } finally {
         setBusy(false);
       }
     },
-    [refresh],
+    [refresh, snapshot?.machine.operatingMode, toast],
   );
 
   const activePage = pageTitles[page];
@@ -130,6 +180,12 @@ function App() {
     setMobileNavOpen(false);
     setSearch('');
   };
+
+  const isSim = snapshot?.machine.operatingMode === 'simulation';
+  const isConnected = Boolean(snapshot?.machine.connected);
+  const hasActiveAlarms = Boolean(
+    snapshot?.events.some((item) => !item.acknowledgedAt && item.severity !== 'Info'),
+  );
 
   const handleCreateJob = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -263,106 +319,108 @@ function App() {
   };
 
   return (
-    <div className="flex min-h-screen w-full">
+    <div className="flex min-h-screen w-full bg-ground text-ink">
       <aside
-        className={`fixed inset-y-0 left-0 z-20 flex w-[252px] flex-col bg-navy px-[14px] pt-[21px] pb-[14px] text-[#d7ddea] max-md:transition-transform max-md:duration-200 max-md:ease-out md:w-[220px] xl:w-[252px] ${
+        className={`fixed inset-y-0 left-0 z-20 flex w-[240px] flex-col border-r border-rail-line bg-rail px-3.5 pt-5 pb-3.5 text-[#D5DAE3] max-md:transition-transform max-md:duration-200 max-md:ease-out ${
           mobileNavOpen ? 'max-md:translate-x-0' : 'max-md:-translate-x-full'
         }`}
       >
-        <div className="flex h-[45px] items-center gap-[11px] px-2">
-          <img className="block h-9 w-9 shrink-0 rounded-[10px] shadow-[0_4px_12px_rgba(5,12,24,0.24)]" src="./zyvora-mark.svg" alt="" />
-          <div className="flex flex-col gap-[3px]">
-            <span className="text-[14px] leading-none font-extrabold tracking-[1.65px] text-white">ZYVORA</span>
-            <span className="text-[8px] font-bold tracking-[1.34px] text-[#8d9bb2]">BY ENVY GROUP</span>
+        <div className="flex items-center gap-3 px-2 pb-4 border-b border-rail-line">
+          <img className="block h-8 w-8 shrink-0 object-contain" src="./zyvora-mark.svg" alt="ZYVORA" />
+          <div className="flex flex-col">
+            <span className="text-[14px] leading-tight font-semibold tracking-[0.14em] text-white">ZYVORA</span>
+            <span className="text-[11px] leading-tight text-[#8A919E]">Envy Group</span>
           </div>
           <button
             type="button"
-            className={`${ICON_BUTTON_CLASS} ml-auto md:hidden`}
+            className="ml-auto grid h-8 w-8 cursor-pointer place-items-center rounded-[6px] text-[#9BA3B1] hover:bg-rail-raised hover:text-white md:hidden"
             aria-label="Close navigation"
             onClick={() => setMobileNavOpen(false)}
           >
-            <X size={18} />
+            <X size={16} strokeWidth={1.65} />
           </button>
         </div>
 
-        <div className="mx-[2px] mt-[22px] mb-[18px] flex items-center gap-[9px] rounded-[9px] border border-[#2d3b52] bg-[#212f46] px-[9px] py-[10px]">
-          <div className="grid h-[31px] w-[31px] shrink-0 place-items-center rounded-lg border border-white/12 bg-[linear-gradient(145deg,#657cbd,#435783)] text-[12px] font-bold text-[#e8eeff]">
-            Z
+        <div className="mt-4 mb-2 flex items-center gap-2.5 rounded-[6px] border border-rail-line bg-rail-raised px-2.5 py-2.5">
+          <div className="grid h-7 w-7 shrink-0 place-items-center rounded-[5px] border border-[#343A46] bg-[#242933] text-[#8FB4E8]">
+            <Diamond size={14} strokeWidth={1.75} />
           </div>
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <strong className="truncate text-[11px] font-semibold text-[#f1f3f8]">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <strong className="truncate text-[12.5px] font-medium text-[#F3F4F6]">
               {snapshot?.profile.machineModel ?? 'Diamond cell'}
             </strong>
-            <span className="truncate text-[10px] text-[#8e9bb0]">
-              {snapshot?.machine.operatingMode === 'simulation' ? 'SIM' : 'REAL'} · {snapshot?.machine.adapterId ?? 'modbus-tcp'} ·{' '}
+            <span className="truncate font-mono text-[11px] text-[#8A919E]">
+              {isSim ? 'SIM' : 'REAL'} · {snapshot?.machine.adapterId ?? 'modbus-tcp'} ·{' '}
               {snapshot?.machine.rotaryAxisEnabled ? 'X/Y/Z/A' : 'X/Y/Z'}
             </span>
           </div>
-          <ChevronDown size={15} className="text-[#78879e]" />
         </div>
 
-        <nav className="scrollbar-navy flex-1 overflow-auto" aria-label="Main navigation">
-          {['WORKSPACE', 'DESIGN & PROCESS', 'QUALITY & JOBS', 'SYSTEM'].map((group) => (
-            <div className="mb-[17px]" key={group}>
-              <span className="mx-[10px] mb-1.5 block text-[9px] font-bold tracking-[1.16px] text-[#728198]">{group}</span>
-              {navigation
-                .filter((item) => item.group === group)
-                .map(({ id, label, icon: Icon }) => {
-                  const active = page === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      className={`relative my-[2px] flex w-full cursor-pointer items-center gap-[11px] rounded-[7px] border-0 px-[11px] py-[9px] text-left text-[11px] font-medium transition-[background-color,color] duration-150 ease-out ${
-                        active
-                          ? 'bg-[#2a3952] text-white shadow-[inset_2px_0_#91a7ed]'
-                          : 'bg-transparent text-[#a7b2c4] hover:bg-white/[0.055] hover:text-white'
-                      }`}
-                      onClick={() => openPage(id)}
-                    >
-                      <Icon size={16} strokeWidth={1.9} className={active ? 'text-[#a3b6ff]' : undefined} />
-                      <span>{label}</span>
-                      {id === 'alarms' &&
-                        snapshot?.events.some((item) => !item.acknowledgedAt && item.severity !== 'Info') && (
-                          <span aria-hidden="true" className="ml-auto h-[6px] w-[6px] rounded-full bg-[#efa851]" />
+        <nav className="scrollbar-rail flex-1 overflow-auto pr-1" aria-label="Main navigation">
+          {NAV_GROUPS.map((group) => (
+            <div className="mt-4 first:mt-2" key={group}>
+              <span className="mx-2.5 mb-1.5 block text-[11px] font-medium text-[#7C8390]">{group}</span>
+              <div className="flex flex-col gap-0.5">
+                {navigation
+                  .filter((item) => item.group === group)
+                  .map(({ id, label, icon: Icon }) => {
+                    const active = page === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        className={`flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-[6px] border px-2.5 text-left text-[13px] font-medium transition-colors duration-150 ${
+                          active
+                            ? 'border-[#333946] bg-rail-raised text-white'
+                            : 'border-transparent bg-transparent text-[#A8AFB9] hover:bg-white/[0.05] hover:text-white'
+                        }`}
+                        onClick={() => openPage(id)}
+                      >
+                        <span className="grid w-4 shrink-0 place-items-center">
+                          <Icon size={16} strokeWidth={1.65} className={active ? 'text-[#89B0E6]' : undefined} />
+                        </span>
+                        <span className="truncate">{label}</span>
+                        {id === 'alarms' && hasActiveAlarms && (
+                          <span aria-hidden="true" className="ml-auto h-2 w-2 rounded-full bg-[#D97706]" />
                         )}
-                    </button>
-                  );
-                })}
+                      </button>
+                    );
+                  })}
+              </div>
             </div>
           ))}
         </nav>
 
-        <div className="mt-2">
-          <div className="rounded-[9px] border border-[#2b3b53] bg-[#202f46] px-3 pt-2.5 pb-[10px]">
-            <div className="mb-[8px] grid h-[25px] w-[25px] place-items-center rounded-[7px] bg-[#2b3d5a] text-[#a7b9f1]">
-              <CircleHelp size={15} />
+        <div className="mt-3 flex flex-col gap-2.5">
+          <div className="rounded-[6px] border border-rail-line bg-rail-raised p-3">
+            <div className="flex items-center gap-2 text-[#D5DAE3]">
+              <ShieldCheck size={15} strokeWidth={1.65} className="shrink-0 text-[#6EA58C]" />
+              <strong className="text-[12px] font-medium text-white">Independent safety</strong>
             </div>
-            <strong className="text-[10px] text-[#e3e8f0]">Independent safety</strong>
-            <p className="mt-[4px] mb-1.5 text-[9px] leading-[1.45] text-[#8795aa]">
-              E-stop, limits, interlocks & STO remain independent of Electron.
+            <p className="mt-1.5 mb-2 text-[11.5px] leading-[1.45] text-[#8E95A3]">
+              E-stop, limits, interlocks, and STO remain independent of Electron.
             </p>
             <button
               type="button"
-              className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-[9px] font-semibold text-[#a9bbf0]"
+              className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-[12px] font-medium text-[#93B4E2] hover:text-white"
               onClick={() => openPage('settings')}
             >
-              Safety & discovery <ChevronRight size={14} />
+              Safety &amp; discovery <ChevronRight size={13} strokeWidth={1.65} />
             </button>
           </div>
-          <div className="mt-[11px] flex items-center gap-[9px] border-t border-[#2c394e] px-[5px] pt-[10px] pb-[3px]">
-            <div className="grid h-[31px] w-[31px] shrink-0 place-items-center rounded-full border border-white/12 bg-[#364966] text-[9px] font-bold text-[#d9e7ff]">
+
+          <div className="flex items-center gap-2.5 border-t border-rail-line px-1.5 pt-2.5">
+            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[#353B47] bg-[#232832] font-mono text-[11px] font-semibold text-[#E5E8EE]">
               {(snapshot?.profile.activeOperator ?? 'AM').slice(0, 2).toUpperCase()}
             </div>
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <strong className="truncate text-[11px] font-semibold text-[#f1f3f8]">
+            <div className="flex min-w-0 flex-1 flex-col">
+              <strong className="truncate text-[12.5px] font-medium text-white">
                 {snapshot?.profile.activeOperator ?? 'A. Morgan'}
               </strong>
-              <span className="truncate text-[10px] text-[#8e9bb0]">
+              <span className="truncate text-[11.5px] text-[#8A919E]">
                 {snapshot?.profile.activeRole ?? 'Administrator'}
               </span>
             </div>
-            <Ellipsis size={18} className="text-[#78879e]" />
           </div>
         </div>
       </aside>
@@ -370,65 +428,61 @@ function App() {
       {mobileNavOpen && (
         <button
           type="button"
-          className="fixed inset-0 z-15 block border-0 bg-[#111a2a]/35 md:hidden"
+          className="fixed inset-0 z-15 block border-0 bg-[#15171B]/40 md:hidden"
           aria-label="Close navigation overlay"
           onClick={() => setMobileNavOpen(false)}
         />
       )}
 
-      <main className="ml-0 min-h-screen w-full min-w-0 md:ml-[220px] md:w-[calc(100%-220px)] xl:ml-[252px] xl:w-[calc(100%-252px)]">
-        <header className="sticky top-0 z-10 flex h-[56px] items-center justify-between border-b border-[#e9edf3] bg-white/92 px-[14px] backdrop-blur-md md:h-[62px] md:px-[23px] xl:px-[35px] 2xl:px-12">
-          <div className="flex items-center max-md:gap-[7px]">
+      <main className="ml-0 min-h-screen w-full min-w-0 md:ml-[240px] md:w-[calc(100%-240px)]">
+        <header className="sticky top-0 z-10 flex h-14 items-center justify-between gap-2 border-b border-line bg-surface/95 px-3 backdrop-blur-sm md:px-7">
+          <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               className={`${ICON_BUTTON_CLASS} md:hidden`}
               aria-label="Open navigation"
               onClick={() => setMobileNavOpen(true)}
             >
-              <Menu size={19} />
+              <Menu size={18} strokeWidth={1.65} />
             </button>
-            <div className="flex items-center gap-[6px] text-[10px] text-[#a2adbd] md:gap-[10px]">
-              <img className="h-[18px] w-[18px] rounded-[5px]" src="./zyvora-mark.svg" alt="" />
-              <span className="text-[9px] font-bold tracking-[0.8px] text-[#8b97a9] max-md:hidden">ZYVORA</span>
-              <ChevronRight size={14} />
-              <strong className="text-[11px] font-semibold text-[#34425a]">{activePage.title}</strong>
+            <div className="flex min-w-0 items-center gap-2 text-[13px]">
+              <img className="h-4 w-4 shrink-0 object-contain max-md:hidden" src="./zyvora-mark.svg" alt="" />
+              <span className="font-medium text-muted max-md:hidden">ZYVORA</span>
+              <ChevronRight size={14} strokeWidth={1.65} className="shrink-0 text-muted max-md:hidden" />
+              <strong className="truncate font-semibold text-ink">{activePage.title}</strong>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 md:gap-[12px]">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             <div
-              className={`inline-flex items-center gap-[7px] rounded-[5px] border px-[7px] py-[5px] text-[7.5px] font-bold tracking-[0.7px] whitespace-nowrap md:px-[9px] md:text-[8px] ${
-                snapshot?.machine.operatingMode === 'simulation'
-                  ? 'border-[#f3e8cf] bg-[#fff8e9] text-[#a56d1c]'
-                  : snapshot?.machine.connected
-                    ? 'border-[#ccebd9] bg-[#ecf9f2] text-[#267b5d]'
-                    : 'border-[#dfe5ef] bg-[#f5f7fb] text-[#4e5d75]'
+              className={`inline-flex h-8 items-center gap-1.5 rounded-[6px] border px-2 text-[12px] font-medium whitespace-nowrap sm:gap-2 sm:px-2.5 ${
+                isSim
+                  ? 'border-[#F3DFB8] bg-[#FEF7EA] text-warn'
+                  : isConnected
+                    ? 'border-[#CBE8DB] bg-[#ECF7F2] text-ok'
+                    : 'border-line bg-surface-subtle text-ink-secondary'
               }`}
             >
-              <span
-                aria-hidden="true"
-                className={`h-[6px] w-[6px] rounded-full ${
-                  snapshot?.machine.operatingMode === 'simulation'
-                    ? 'bg-[#d39a3c] shadow-[0_0_0_3px_rgba(211,154,60,0.13)]'
-                    : snapshot?.machine.connected
-                      ? 'bg-[#349b72] shadow-[0_0_0_3px_#dff4e9]'
-                      : 'bg-[#8d99a9]'
-                }`}
-              />
-              {snapshot?.machine.operatingMode === 'simulation'
-                ? snapshot?.machine.testRigMode
-                  ? 'SIMULATION · TEST RIG'
-                  : 'SIMULATION MODE'
-                : snapshot?.machine.connected
-                  ? 'PRODUCTION · ONLINE'
-                  : 'PRODUCTION · REAL MODE'}
+              <StatusDot tone={isSim ? 'warning' : isConnected ? 'success' : 'neutral'} />
+              <span className="hidden sm:inline">
+                {isSim
+                  ? snapshot?.machine.testRigMode
+                    ? 'Simulation · Test rig'
+                    : 'Simulation mode'
+                  : isConnected
+                    ? 'Production · Online'
+                    : 'Production · Real mode'}
+              </span>
+              <span className="sm:hidden">
+                {isSim ? 'Simulation' : isConnected ? 'Online' : 'Real mode'}
+              </span>
             </div>
 
             <button
               type="button"
               disabled={busy || !snapshot}
               onClick={() => {
-                const nextMode = snapshot?.machine.operatingMode === 'simulation' ? 'production' : 'simulation';
+                const nextMode = isSim ? 'production' : 'simulation';
                 void runAction(
                   () => window.zyvora.switchOperatingMode(nextMode),
                   nextMode === 'simulation'
@@ -436,19 +490,16 @@ function App() {
                     : 'Switched to Production Real Hardware Mode.',
                 );
               }}
-              className={`inline-flex h-[28px] cursor-pointer items-center gap-1.5 rounded-[5px] border px-2.5 text-[8.5px] font-semibold whitespace-nowrap transition-colors ${
-                snapshot?.machine.operatingMode === 'simulation'
-                  ? 'border-[#cce3d6] bg-[#f1faf5] text-[#267658] hover:not-disabled:bg-[#e3f5eb]'
-                  : 'border-[#f0dec0] bg-[#fffaf0] text-[#9b6618] hover:not-disabled:bg-[#fef2d9]'
-              }`}
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[6px] border border-line-strong bg-surface px-2 text-[12px] font-medium whitespace-nowrap text-ink transition-colors hover:not-disabled:border-ink/30 hover:not-disabled:bg-surface-subtle sm:px-2.5"
               title={
-                snapshot?.machine.operatingMode === 'simulation'
+                isSim
                   ? 'Return to Production Real Hardware Mode'
                   : 'Switch to Simulation Mode for virtual dry-runs'
               }
             >
-              <Sparkles size={12} />
-              <span>{snapshot?.machine.operatingMode === 'simulation' ? 'Switch to Real Mode' : 'Switch to Simulation'}</span>
+              <ArrowLeftRight size={14} strokeWidth={1.65} className="text-muted" />
+              <span className="hidden sm:inline">{isSim ? 'Switch to Real Mode' : 'Switch to Simulation'}</span>
+              <span className="sm:hidden">{isSim ? 'Real' : 'Sim'}</span>
             </button>
 
             <button
@@ -457,97 +508,93 @@ function App() {
               aria-label="View events"
               onClick={() => openPage('alarms')}
             >
-              <Bell size={18} />
-              {snapshot?.events.some((event) => !event.acknowledgedAt && event.severity !== 'Info') && (
-                <span aria-hidden="true" className="absolute top-[5px] right-[6px] h-[6px] w-[6px] rounded-full border border-white bg-[#d77b61]" />
+              <Bell size={17} strokeWidth={1.65} />
+              {hasActiveAlarms && (
+                <span aria-hidden="true" className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full border border-white bg-[#D97706]" />
               )}
             </button>
-            <div className="hidden h-[22px] w-px bg-[#e9edf2] md:block" />
-            <span className="hidden text-[10px] text-[#8b97a9] md:inline">
+
+            <div className="hidden h-5 w-px bg-line md:block" />
+            <span className="hidden text-[12.5px] text-muted tabular-nums md:inline">
               {new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
             </span>
           </div>
         </header>
 
-        <div className="mx-auto w-full max-w-[1500px] px-[14px] pt-[19px] pb-[56px] md:px-[23px] md:pt-[26px] xl:px-[35px] 2xl:px-12">
-          <div className="mb-[17px] flex items-start justify-between gap-5 md:mb-[23px] md:items-end">
+        <div className="mx-auto w-full max-w-[1480px] px-4 pt-6 pb-16 md:px-7">
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <div className={EYEBROW_CLASS}>
-                {snapshot?.machine.operatingMode === 'simulation' ? 'SIMULATION WORKSPACE' : 'PRODUCTION WORKSPACE'}{' '}
-                <span className="px-[5px] text-[#9cabc0]">•</span> {snapshot?.machine.adapterId ?? 'modbus-tcp'}{' '}
-                <span className="px-[5px] text-[#9cabc0]">•</span> {snapshot?.machine.endpoint ?? '192.168.10.50:502'}
-              </div>
-              <h1 className="mt-[7px] mb-[5px] text-[21px] leading-[1.2] font-bold tracking-[-0.5px] text-[#26344b] md:text-[24px]">
+              <h1 className="heading-tricolor m-0 inline-block text-[24px] leading-[1.2] font-semibold tracking-[-0.025em]">
                 {activePage.title}
               </h1>
-              <p className="m-0 text-[10px] text-[#8692a4] max-md:max-w-[300px] max-md:leading-[1.5] md:text-[11px]">
+              <div className="mt-1.5 flex items-center gap-1" aria-hidden="true">
+                <span className="h-[2.5px] w-4 rounded-full bg-ink" />
+                <span className="h-[2.5px] w-3 rounded-full bg-brand" />
+                <span className="h-[2.5px] w-2 rounded-full bg-gem-teal" />
+              </div>
+              <p className="mt-1.5 mb-0 text-[13px] leading-[1.45] text-muted">
                 {activePage.subtitle}
               </p>
             </div>
-            {page === 'calibration' && (
-              <Button className="max-md:mt-[15px]" onClick={() => setDialog('calibration')}>
-                <Plus size={16} /> Add record
-              </Button>
-            )}
+            <div className="flex items-center gap-2.5">
+              <span className="hidden rounded-[6px] border border-line bg-surface px-2.5 py-1 font-mono text-[12px] text-ink-secondary sm:inline-flex">
+                {snapshot?.machine.adapterId ?? 'modbus-tcp'} · {snapshot?.machine.endpoint ?? '192.168.10.50:502'}
+              </span>
+              {page === 'calibration' && (
+                <Button onClick={() => setDialog('calibration')}>
+                  <Plus size={15} strokeWidth={1.75} /> Add record
+                </Button>
+              )}
+            </div>
           </div>
 
-          {error && <NoticeBanner tone="error" message={error} onDismiss={() => setError('')} />}
-          {notice && <NoticeBanner tone="success" message={notice} onDismiss={() => setNotice('')} />}
+          <ErrorBoundary
+            resetKey={page}
+            fallbackTitle={`Unable to render ${activePage.title}`}
+            onError={(err) => toast.error(formatErrorMessage(err), { title: 'View render error' })}
+          >
+            {renderPage()}
+          </ErrorBoundary>
 
-          {renderPage()}
-
-          <footer className="mt-[25px] flex justify-between border-t border-[#e8ecf1] pt-[13px] text-[7px] text-[#a0a9b7] md:text-[9px]">
-            <span>ZYVORA • Local machine workspace</span>
+          <footer className="mt-8 flex flex-wrap justify-between gap-2 border-t border-line pt-4 text-[12px] text-muted">
+            <span>ZYVORA · Local machine workspace</span>
             <span>Precision diamond control platform v0.1.0</span>
           </footer>
         </div>
       </main>
 
       <footer
-        className="fixed right-0 bottom-0 left-0 z-12 flex h-[30px] items-center justify-between gap-2 border-t border-[#e5e9f0] bg-white/97 px-3 text-[9px] text-[#64728a] shadow-statusbar md:left-[220px] md:h-8 md:gap-[14px] md:px-5 xl:left-[252px]"
+        className="fixed right-0 bottom-0 left-0 z-12 flex h-8 items-center justify-between gap-3 border-t border-line bg-surface px-4 text-[12px] text-ink-secondary md:left-[240px] md:px-7"
         aria-label="Application status"
       >
-        <div className="flex min-w-0 items-center gap-[7px] whitespace-nowrap">
-          <img className="h-[18px] w-[18px] rounded-[5px]" src="./zyvora-mark.svg" alt="" />
-          <strong className="text-[9px] tracking-[1px] text-[#33425a]">ZYVORA</strong>
-          <span className="hidden text-[8px] font-bold tracking-[0.8px] text-[#9aa4b3] md:inline">WORKSPACE</span>
+        <div className="flex min-w-0 items-center gap-2 whitespace-nowrap">
+          <img className="h-4 w-4 shrink-0 object-contain" src="./zyvora-mark.svg" alt="" />
+          <strong className="text-[12px] font-semibold tracking-[0.06em] text-ink">ZYVORA</strong>
+          <span className="hidden text-muted md:inline">Local workspace</span>
         </div>
-        <div className="flex min-w-0 items-center gap-[6px] whitespace-nowrap text-[#8d98a9] md:gap-[7px]">
+        <div className="flex min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap text-muted">
+          <StatusDot tone={isSim ? 'warning' : isConnected ? 'success' : 'neutral'} />
           <span
-            aria-hidden="true"
-            className={`h-[6px] w-[6px] shrink-0 rounded-full ${
-              snapshot?.machine.operatingMode === 'simulation'
-                ? 'bg-[#d39a3c] shadow-[0_0_0_3px_rgba(211,154,60,0.13)]'
-                : snapshot?.machine.connected
-                  ? 'bg-[#349b72] shadow-[0_0_0_3px_#dff4e9]'
-                  : 'bg-[#8d99a9]'
-            }`}
-          />
-          <strong
-            className={`text-[7px] tracking-[0.6px] md:text-[8px] ${
-              snapshot?.machine.operatingMode === 'simulation'
-                ? 'text-[#a56d1c]'
-                : snapshot?.machine.connected
-                  ? 'text-[#267b5d]'
-                  : 'text-[#55637a]'
+            className={`truncate font-medium ${
+              isSim ? 'text-warn' : isConnected ? 'text-ok' : 'text-ink-secondary'
             }`}
           >
-            {snapshot?.machine.operatingMode === 'simulation'
+            {isSim
               ? snapshot?.machine.testRigMode
-                ? 'SIMULATION · TEST-RIG'
-                : 'SIMULATION MODE'
-              : snapshot?.machine.connected
-                ? 'PRODUCTION · HARDWARE ONLINE'
-                : 'PRODUCTION · REAL MODE'}
-          </strong>
-          <span className="h-[13px] w-px bg-[#e4e8ef]" />
-          <span className="hidden lg:inline">
-            {snapshot?.machine.connected
-              ? `${snapshot.machine.controllerName} (${snapshot.machine.endpoint})`
+                ? 'Simulation · Test rig'
+                : 'Simulation mode'
+              : isConnected
+                ? 'Production · Online'
+                : 'Production · Real mode'}
+          </span>
+          <span className="hidden h-3.5 w-px bg-line lg:inline" />
+          <span className="hidden font-mono text-[11.5px] lg:inline">
+            {isConnected
+              ? `${snapshot?.machine.controllerName} (${snapshot?.machine.endpoint})`
               : `Offline · ${snapshot?.machine.adapterId ?? 'modbus-tcp'} @ ${snapshot?.machine.endpoint ?? '192.168.10.50:502'}`}
           </span>
         </div>
-        <span className="text-[8px] whitespace-nowrap text-[#98a2b1] tabular-nums md:text-[9px]">v0.1.0</span>
+        <span className="font-mono text-[11.5px] whitespace-nowrap text-muted tabular-nums">v0.1.0</span>
       </footer>
 
       {dialog && (
@@ -562,14 +609,14 @@ function App() {
           onClose={() => setDialog(null)}
         >
           {dialog === 'job' && (
-            <form className="grid grid-cols-1 gap-[13px] md:grid-cols-2" onSubmit={(event) => void handleCreateJob(event)}>
+            <form className="grid grid-cols-1 gap-3.5 md:grid-cols-2" onSubmit={(event) => void handleCreateJob(event)}>
               <Field label="Job number">
                 <input className={INPUT_CLASS} name="jobNumber" required maxLength={40} placeholder="e.g. JOB-2410" autoFocus />
               </Field>
               <Field label="Customer reference">
                 <input className={INPUT_CLASS} name="customerReference" maxLength={120} placeholder="Customer / work order" />
               </Field>
-              <Field label="Linked Diamond">
+              <Field label="Linked diamond">
                 <select className={INPUT_CLASS} name="diamondId" defaultValue={snapshot?.diamonds[0]?.id ?? ''}>
                   <option value="">None</option>
                   {snapshot?.diamonds.map((d) => (
@@ -615,7 +662,7 @@ function App() {
             </form>
           )}
           {dialog === 'diamond' && (
-            <form className="grid grid-cols-1 gap-[13px] md:grid-cols-2" onSubmit={(event) => void handleCreateDiamond(event)}>
+            <form className="grid grid-cols-1 gap-3.5 md:grid-cols-2" onSubmit={(event) => void handleCreateDiamond(event)}>
               <Field label="Internal reference">
                 <input className={INPUT_CLASS} name="internalReference" required maxLength={40} placeholder="e.g. DIA-2026-043" autoFocus />
               </Field>
@@ -645,7 +692,7 @@ function App() {
             </form>
           )}
           {dialog === 'calibration' && (
-            <form className="grid grid-cols-1 gap-[13px] md:grid-cols-2" onSubmit={(event) => void handleCreateCalibration(event)}>
+            <form className="grid grid-cols-1 gap-3.5 md:grid-cols-2" onSubmit={(event) => void handleCreateCalibration(event)}>
               <Field label="Axis">
                 <select className={INPUT_CLASS} name="axisName">
                   <option>X</option>

@@ -2,16 +2,15 @@ import { useEffect, useState } from 'react';
 import {
   Activity,
   ArrowDownRight,
+  ArrowLeftRight,
   ArrowUpRight,
   Crosshair,
   Home,
   RotateCcw,
   ShieldAlert,
-  Sparkles,
   Square,
   Wifi,
   WifiOff,
-  Zap,
 } from 'lucide-react';
 import type {
   AxisStatus,
@@ -34,6 +33,7 @@ import {
   StatusDot,
   TD_CLASS,
   TH_CLASS,
+  VernierToleranceBar,
   formatNumber,
   getStateLabel,
   getStateTone,
@@ -77,18 +77,18 @@ export function MachineControlPage({
   return (
     <>
       <Callout
-        tone="blue"
-        icon={<Sparkles size={18} />}
-        title={isSim ? 'Simulation Mode Active — Virtual Controller' : 'Production Real Hardware Mode — Vendor-Agnostic Gateway'}
+        tone="neutral"
+        icon={<ArrowLeftRight size={18} strokeWidth={1.65} />}
+        title={isSim ? 'Simulation mode active — virtual controller' : 'Production real hardware mode — vendor-agnostic gateway'}
         message={
           isSim
-            ? 'Running on virtual simulation controller. All axis positions, spindle RPM and safety trips are simulated. Click "Switch to Real Mode" to return to physical hardware.'
-            : 'Default Production Real Mode: reads live positions, ports, spindle and safety state from physical hardware adapters (Modbus TCP, EtherCAT, USB-Serial/GRBL, CANopen, Vendor Ethernet). Switch to Simulation Mode anytime with one click.'
+            ? 'Running on virtual simulation controller. All axis positions, spindle RPM, and safety trips are simulated. Switch to Real Mode to connect physical hardware.'
+            : 'Default Production Real Mode reads live positions, ports, spindle, and safety state from physical hardware adapters (Modbus TCP, EtherCAT, USB-Serial/GRBL, CANopen, Vendor Ethernet).'
         }
         trailing={
-          <div className="flex items-center gap-2">
+          <>
             <span className={PILL_CLASS}>
-              {isSim ? (snapshot.machine.testRigMode ? 'SIM · TEST RIG' : 'SIMULATION') : connected ? 'REAL · ONLINE' : 'REAL · OFFLINE'}
+              {isSim ? (snapshot.machine.testRigMode ? 'Sim · Test rig' : 'Simulation') : connected ? 'Real · Online' : 'Real · Offline'}
             </span>
             <Button
               variant="secondary"
@@ -102,16 +102,16 @@ export function MachineControlPage({
             >
               {isSim ? 'Switch to Real Mode' : 'Switch to Simulation'}
             </Button>
-          </div>
+          </>
         }
       />
 
-      <section className="mb-[14px] grid grid-cols-1 gap-[14px] lg:grid-cols-[minmax(0,1.25fr)_minmax(290px,0.75fr)]">
-        <div className={`${PANEL_CLASS} p-[17px]`}>
+      <section className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(300px,0.75fr)]">
+        <div className={`${PANEL_CLASS} p-5`}>
           <PanelHeading title="Controller adapter & connection" subtitle="Hardware abstraction gateway · protocol handshake & heartbeat" />
-          <div className="mb-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
-            <label className="flex flex-col gap-1 text-[8px] font-semibold text-[#69768a]">
-              <span>Motion Controller Adapter</span>
+          <div className="mb-3.5 grid grid-cols-1 gap-3 md:grid-cols-2">
+            <label className="flex flex-col gap-1.5 text-[12.5px] font-medium text-ink-secondary">
+              <span>Motion controller adapter</span>
               <select
                 className={INPUT_CLASS}
                 value={selectedAdapter}
@@ -134,10 +134,10 @@ export function MachineControlPage({
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-[8px] font-semibold text-[#69768a]">
-              <span>Endpoint / Bus Address</span>
+            <label className="flex flex-col gap-1.5 text-[12.5px] font-medium text-ink-secondary">
+              <span>Endpoint / bus address</span>
               <input
-                className={INPUT_CLASS}
+                className={`${INPUT_CLASS} font-mono`}
                 value={endpoint}
                 disabled={connected || busy}
                 onChange={(e) => setEndpoint(e.target.value)}
@@ -146,15 +146,19 @@ export function MachineControlPage({
             </label>
           </div>
 
-          <div className="flex items-center gap-[10px] rounded-[7px] border border-[#edf0f5] bg-[#fafbfd] px-[11px] py-[11px]">
-            <div className={`grid h-9 w-9 shrink-0 place-items-center rounded-[9px] ${connected ? 'bg-[#eaf5ef] text-[#328368]' : 'bg-[#f0f2f5] text-[#8793a6]'}`}>
-              {connected ? <Wifi size={20} /> : <WifiOff size={20} />}
+          <div className="flex flex-wrap items-center gap-3 rounded-[6px] border border-line bg-surface-subtle px-3.5 py-3">
+            <div
+              className={`grid h-9 w-9 shrink-0 place-items-center rounded-[6px] border ${
+                connected ? 'border-[#CBE8DB] bg-[#ECF7F2] text-ok' : 'border-line bg-surface text-muted'
+              }`}
+            >
+              {connected ? <Wifi size={18} strokeWidth={1.65} /> : <WifiOff size={18} strokeWidth={1.65} />}
             </div>
-            <div className="flex flex-1 flex-col gap-1">
-              <strong className="text-[10px] text-[#4c5a70]">
+            <div className="flex min-w-0 flex-1 flex-col">
+              <strong className="text-[13.5px] font-semibold text-ink">
                 {connected ? `${snapshot.machine.controllerName} online` : 'Disconnected'}
               </strong>
-              <span className="text-[8px] text-[#939eae]">
+              <span className="text-[12px] text-muted">
                 Transport: {snapshot.capabilities.transport} · Max rate {snapshot.capabilities.maxCommandRateHz} Hz
               </span>
             </div>
@@ -164,14 +168,14 @@ export function MachineControlPage({
             />
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#eef0f4] pt-3">
+          <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-line-subtle pt-3.5">
             {connected ? (
               <Button
                 variant="secondary"
                 disabled={busy}
                 onClick={() => void onAction(() => window.zyvora.disconnectSimulation(), 'Controller disconnected.')}
               >
-                <WifiOff size={15} /> Disconnect
+                <WifiOff size={15} strokeWidth={1.65} /> Disconnect
               </Button>
             ) : (
               <Button
@@ -189,7 +193,7 @@ export function MachineControlPage({
                   )
                 }
               >
-                <Wifi size={15} /> Connect controller
+                <Wifi size={15} strokeWidth={1.65} /> Connect controller
               </Button>
             )}
             <Button
@@ -202,7 +206,7 @@ export function MachineControlPage({
                 }, 'Heartbeat verified.')
               }
             >
-              <Activity size={15} /> Ping heartbeat
+              <Activity size={15} strokeWidth={1.65} /> Ping heartbeat
             </Button>
             <Button
               variant="secondary"
@@ -214,7 +218,7 @@ export function MachineControlPage({
                 )
               }
             >
-              {snapshot.profile.testRigMode ? 'Test-Rig: ON (No Spindle)' : 'Test-Rig: OFF'}
+              {snapshot.profile.testRigMode ? 'Test-rig: ON (no spindle)' : 'Test-rig: OFF'}
             </Button>
             <Button
               variant="secondary"
@@ -231,16 +235,16 @@ export function MachineControlPage({
           </div>
         </div>
 
-        <div className={`${PANEL_CLASS} p-[17px]`}>
+        <div className={`${PANEL_CLASS} p-5`}>
           <PanelHeading title="Safety chain & interlocks" subtitle="Independent hardware safety inputs (IEC 60204-1 / ISO 13849-1)" />
           <div className="flex flex-col">
             <InterlockRow
-              label="Emergency Stop (Hardware)"
+              label="Emergency stop (hardware)"
               value={snapshot.safety.estopHealthy === null ? 'Unknown' : snapshot.safety.estopHealthy ? 'Healthy (Sim)' : 'TRIPPED'}
               tone={snapshot.safety.estopHealthy === false ? 'danger' : snapshot.safety.estopHealthy ? 'success' : 'warning'}
             />
             <InterlockRow
-              label="Guard Door Interlocks"
+              label="Guard door interlocks"
               value={snapshot.safety.guardDoorClosed === null ? 'Unknown' : snapshot.safety.guardDoorClosed ? 'Closed' : 'OPEN'}
               tone={snapshot.safety.guardDoorClosed === false ? 'danger' : snapshot.safety.guardDoorClosed ? 'success' : 'warning'}
             />
@@ -250,7 +254,7 @@ export function MachineControlPage({
               tone={snapshot.safety.stoActive ? 'danger' : snapshot.safety.stoActive === false ? 'success' : 'warning'}
             />
             <InterlockRow
-              label="Limit & Overload Chain"
+              label="Limit & overload chain"
               value={snapshot.safety.limitChainHealthy === null ? 'Unknown' : snapshot.safety.limitChainHealthy ? 'Clear' : 'TRIPPED'}
               tone={snapshot.safety.limitChainHealthy === false ? 'danger' : snapshot.safety.limitChainHealthy ? 'success' : 'warning'}
             />
@@ -259,24 +263,24 @@ export function MachineControlPage({
         </div>
       </section>
 
-      <section className="mb-[14px]">
+      <section className="mb-4">
         <Machine3DView
           axes={snapshot.axes}
           spindle={snapshot.spindle}
           connected={connected}
           testRigMode={snapshot.machine.testRigMode}
           rotaryAxisEnabled={snapshot.machine.rotaryAxisEnabled}
-          heightClass="h-[310px]"
+          heightClass="h-[320px]"
         />
       </section>
 
       {isFaulted && (
-        <div className={`${PANEL_CLASS} mb-[14px] border-[#f2c8c8] bg-[#fff8f8] p-[17px]`}>
+        <div className={`${PANEL_CLASS} mb-4 border-[#F3C5C5] bg-[#FFF9F9] p-5`}>
           <PanelHeading
-            title={`Recovery Required — ${getStateLabel(snapshot.machine.state)}`}
-            subtitle={snapshot.safety.activeTripReason ?? 'Fault or communication loss occurred; complete §13.1 physical inspection before clearing.'}
+            title={`Recovery required — ${getStateLabel(snapshot.machine.state)}`}
+            subtitle={snapshot.safety.activeTripReason ?? 'Fault or communication loss occurred; complete physical inspection before clearing.'}
           />
-          <label className="mb-3 flex items-center gap-2 text-[9px] text-[#5c4347]">
+          <label className="mb-3.5 flex items-center gap-2.5 text-[13px] text-[#7F1D1D]">
             <input
               type="checkbox"
               checked={recoveryConfirmed}
@@ -293,24 +297,24 @@ export function MachineControlPage({
               void onAction(() => window.zyvora.recoverFault(recoveryConfirmed), 'Fault cleared to CONNECTED_NOT_REFERENCED. Re-home axes before motion.')
             }
           >
-            <RotateCcw size={15} /> Complete Recovery & Re-Enable Reference
+            <RotateCcw size={15} strokeWidth={1.65} /> Complete recovery &amp; re-enable reference
           </Button>
         </div>
       )}
 
-      <section className={`${PANEL_CLASS} mb-[14px] p-[17px]`}>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <section className={`${PANEL_CLASS} mb-4 p-5`}>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="m-0 text-[12px] font-bold text-[#35435a]">Manual axis control & work zeroing</h2>
-            <p className="mt-1 mb-0 text-[9px] text-[#97a2b2]">
-              Closed-loop position feedback, soft travel limits & work coordinate offset (WCO)
+            <h2 className="m-0 text-[15px] font-semibold text-ink">Manual axis control &amp; work zeroing</h2>
+            <p className="mt-0.5 mb-0 text-[12px] text-muted">
+              Closed-loop position feedback, soft travel limits &amp; work coordinate offset (WCO)
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-1.5 text-[8px] text-[#8894a5]">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <label className="flex items-center gap-1.5 text-[12px] font-medium text-ink-secondary">
               <span>Linear step</span>
               <select
-                className="h-[30px] rounded-[5px] border border-[#e3e8ee] bg-white px-2 text-[9px] text-[#536178]"
+                className="h-9 rounded-[6px] border border-line-strong bg-surface px-2.5 text-[12.5px] text-ink"
                 value={increment}
                 onChange={(e) => setIncrement(Number(e.target.value))}
               >
@@ -322,10 +326,10 @@ export function MachineControlPage({
               </select>
             </label>
             {snapshot.machine.rotaryAxisEnabled && (
-              <label className="flex items-center gap-1.5 text-[8px] text-[#8894a5]">
+              <label className="flex items-center gap-1.5 text-[12px] font-medium text-ink-secondary">
                 <span>Rotary step</span>
                 <select
-                  className="h-[30px] rounded-[5px] border border-[#e3e8ee] bg-white px-2 text-[9px] text-[#536178]"
+                  className="h-9 rounded-[6px] border border-line-strong bg-surface px-2.5 text-[12.5px] text-ink"
                   value={degIncrement}
                   onChange={(e) => setDegIncrement(Number(e.target.value))}
                 >
@@ -336,10 +340,10 @@ export function MachineControlPage({
                 </select>
               </label>
             )}
-            <label className="flex items-center gap-1.5 text-[8px] text-[#8894a5]">
+            <label className="flex items-center gap-1.5 text-[12px] font-medium text-ink-secondary">
               <span>Jog speed</span>
               <select
-                className="h-[30px] rounded-[5px] border border-[#e3e8ee] bg-white px-2 text-[9px] text-[#536178]"
+                className="h-9 rounded-[6px] border border-line-strong bg-surface px-2.5 text-[12.5px] text-ink"
                 value={speedMmS}
                 onChange={(e) => setSpeedMmS(Number(e.target.value))}
               >
@@ -353,36 +357,38 @@ export function MachineControlPage({
               disabled={!connected || busy}
               onClick={() => void onAction(() => window.zyvora.homeAllAxes(), 'All enabled axes referenced to home.')}
             >
-              <Home size={14} /> Home all
+              <Home size={15} strokeWidth={1.65} /> Home all
             </Button>
-            <Button
-              variant="danger"
-              disabled={!connected || busy}
-              onClick={() => void onAction(() => window.zyvora.controlledStop(), 'Controlled stop executed across all axes & spindle.')}
-            >
-              <Square size={14} /> Controlled stop
-            </Button>
+            <div className="sm:border-l sm:border-line sm:pl-2">
+              <Button
+                variant="danger"
+                disabled={!connected || busy}
+                onClick={() => void onAction(() => window.zyvora.controlledStop(), 'Controlled stop executed across all axes & spindle.')}
+              >
+                <Square size={14} strokeWidth={1.75} /> Controlled stop
+              </Button>
+            </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-[11px] xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 2xl:grid-cols-4">
           {snapshot.axisConfigs.map((cfg) => {
             const liveAxis = snapshot.axes.find((a) => a.axis === cfg.axis);
             if (!cfg.enabled || !liveAxis) {
               return (
-                <article key={cfg.axis} className="flex min-w-0 flex-col justify-between rounded-lg border border-dashed border-[#dde3ee] bg-[#fafbfd] p-[13px]">
-                  <div className="flex items-center gap-[9px]">
+                <article key={cfg.axis} className="flex min-w-0 flex-col justify-between rounded-[8px] border border-dashed border-line-strong bg-surface-subtle p-4">
+                  <div className="flex items-center gap-2.5">
                     <div className={AXIS_LETTER_CLASS}>{cfg.axis}</div>
-                    <div className="flex flex-1 flex-col gap-[3px]">
-                      <strong className="text-[10px] font-bold text-[#45536b]">{cfg.axis} axis</strong>
-                      <span className="text-[8px] text-[#9ba5b4]">
+                    <div className="flex flex-1 flex-col">
+                      <strong className="text-[13.5px] font-semibold text-ink">{cfg.axis} axis</strong>
+                      <span className="font-mono text-[11.5px] text-muted">
                         {cfg.unit === 'deg' ? 'Rotary' : 'Linear'} · [{cfg.travelMin}, +{cfg.travelMax}] {cfg.unit}
                       </span>
                     </div>
                     <StatusBadge label="Disabled" tone="neutral" />
                   </div>
-                  <div className="my-3 rounded-[6px] border border-[#eff1f5] bg-white px-2.5 py-3 text-center text-[8.5px] text-[#8d99a9]">
-                    Axis {cfg.axis} is currently disabled in hardware profile.
+                  <div className="my-4 rounded-[6px] border border-line bg-surface px-3 py-4 text-center text-[12.5px] text-muted">
+                    Axis {cfg.axis} is currently disabled in the hardware profile.
                   </div>
                   <Button
                     variant="secondary"
@@ -408,6 +414,7 @@ export function MachineControlPage({
                 axis={liveAxis}
                 increment={liveAxis.unit === 'deg' ? degIncrement : increment}
                 speedMmS={speedMmS}
+                toleranceUm={snapshot.profile.positioningTargetUm || 5}
                 connected={connected}
                 busy={busy}
                 onAction={onAction}
@@ -417,13 +424,13 @@ export function MachineControlPage({
         </div>
       </section>
 
-      <section className="mb-[14px] grid grid-cols-1 gap-[14px] lg:grid-cols-2">
-        <div className={`${PANEL_CLASS} p-[17px]`}>
+      <section className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className={`${PANEL_CLASS} p-5`}>
           <PanelHeading title="Spindle & fault-injection test rig" subtitle="Verify spindle lockout in Test-Rig mode and test failure responses (§13)" />
-          <div className="mb-3 flex flex-wrap items-center gap-2">
+          <div className="mb-4 flex flex-wrap items-center gap-2.5">
             <input
               type="number"
-              className="h-[34px] w-[110px] rounded-[6px] border border-[#e2e7ee] px-2 text-[10px]"
+              className="h-9 w-[120px] rounded-[6px] border border-line-strong bg-surface px-3 font-mono text-[13px] text-ink tabular-nums"
               min={100}
               max={24000}
               step={100}
@@ -439,29 +446,29 @@ export function MachineControlPage({
                 )
               }
             >
-              Start Spindle CW
+              Start spindle CW
             </Button>
             <Button
               variant="secondary"
               disabled={!connected || busy || !snapshot.spindle.running}
               onClick={() => void onAction(() => window.zyvora.stopSpindle(), 'Spindle stopped.')}
             >
-              Stop Spindle
+              Stop spindle
             </Button>
           </div>
-          <div className="border-t border-[#eff1f5] pt-3">
-            <span className="mb-2 block text-[8px] font-bold tracking-[0.7px] text-[#8895a9] uppercase">
-              Simulate Failure Scenarios (HIL / Software Test)
+          <div className="border-t border-line-subtle pt-3.5">
+            <span className="mb-2.5 block text-[12px] font-medium text-muted">
+              Simulate failure scenarios (HIL / software test)
             </span>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               {(
                 [
-                  ['ESTOP_TRIP', 'E-Stop Trip'],
-                  ['DOOR_OPEN', 'Door Open'],
-                  ['FOLLOWING_ERROR', 'Following Error'],
-                  ['LIMIT_TRIP', 'Limit Switch'],
-                  ['COMM_LOSS', 'Comm Loss'],
-                  ['SPINDLE_OVERLOAD', 'Spindle Overload'],
+                  ['ESTOP_TRIP', 'E-Stop trip'],
+                  ['DOOR_OPEN', 'Door open'],
+                  ['FOLLOWING_ERROR', 'Following error'],
+                  ['LIMIT_TRIP', 'Limit switch'],
+                  ['COMM_LOSS', 'Comm loss'],
+                  ['SPINDLE_OVERLOAD', 'Spindle overload'],
                 ] as [FaultScenarioId, string][]
               ).map(([code, label]) => (
                 <button
@@ -471,7 +478,7 @@ export function MachineControlPage({
                   onClick={() =>
                     void onAction(() => window.zyvora.injectFaultScenario(code), `Simulated fault ${label} triggered.`)
                   }
-                  className="cursor-pointer rounded-[5px] border border-[#f2d6d6] bg-[#fff7f7] px-2.5 py-1.5 text-[8px] font-semibold text-[#a54b52] hover:not-disabled:bg-[#ffebeb]"
+                  className="cursor-pointer rounded-[6px] border border-[#E5B4B4] bg-surface px-2.5 py-1.5 text-[12px] font-medium text-danger transition-colors hover:not-disabled:bg-[#FEF2F2]"
                 >
                   {label}
                 </button>
@@ -480,31 +487,31 @@ export function MachineControlPage({
           </div>
         </div>
 
-        <div className={`${PANEL_CLASS} overflow-hidden p-[17px]`}>
+        <div className={`${PANEL_CLASS} overflow-hidden p-5`}>
           <PanelHeading title="Communication protocol trace" subtitle="TX / RX frames, sequence IDs & adapter roundtrip latency" />
-          <div className="max-h-[195px] overflow-auto rounded-[6px] border border-[#eef1f6]">
+          <div className="max-h-[220px] overflow-auto rounded-[6px] border border-line">
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr>
-                  <th className={TH_CLASS}>SEQ</th>
-                  <th className={TH_CLASS}>DIR</th>
-                  <th className={TH_CLASS}>SUMMARY</th>
-                  <th className={TH_CLASS}>FRAME</th>
-                  <th className={TH_CLASS}>MS</th>
+                  <th className={TH_CLASS}>Seq</th>
+                  <th className={TH_CLASS}>Dir</th>
+                  <th className={TH_CLASS}>Summary</th>
+                  <th className={TH_CLASS}>Frame</th>
+                  <th className={TH_CLASS}>ms</th>
                 </tr>
               </thead>
               <tbody>
                 {snapshot.protocolTrace.slice(0, 12).map((row) => (
                   <tr key={row.id} className="group">
-                    <td className={TD_CLASS}>#{row.seq}</td>
+                    <td className={`${TD_CLASS} font-mono text-[12px]`}>#{row.seq}</td>
                     <td className={TD_CLASS}>
-                      <span className={`font-bold ${row.direction === 'TX' ? 'text-[#4968b6]' : row.ok ? 'text-[#2f8062]' : 'text-[#b94c55]'}`}>
+                      <span className={`font-mono text-[12px] font-semibold ${row.direction === 'TX' ? 'text-brand' : row.ok ? 'text-ok' : 'text-danger'}`}>
                         {row.direction}
                       </span>
                     </td>
                     <td className={TD_CLASS}>{row.summary}</td>
-                    <td className={`${TD_CLASS} font-mono text-[8px]`}>{row.frameHexOrText}</td>
-                    <td className={TD_CLASS}>{row.latencyMs}</td>
+                    <td className={`${TD_CLASS} font-mono text-[12px]`}>{row.frameHexOrText}</td>
+                    <td className={`${TD_CLASS} font-mono text-[12px] tabular-nums`}>{row.latencyMs}</td>
                   </tr>
                 ))}
                 {snapshot.protocolTrace.length === 0 && (
@@ -522,9 +529,9 @@ export function MachineControlPage({
 
       <Callout
         tone="amber"
-        icon={<ShieldAlert size={17} />}
+        icon={<ShieldAlert size={18} strokeWidth={1.65} />}
         title="Software stop is not an emergency stop"
-        message="Controlled stop and axis stop are software motion commands only. Physical E-stop, limit switches, door interlocks and Safe Torque Off (STO) remain independent of Electron and Windows."
+        message="Controlled stop and axis stop are software motion commands only. Physical E-stop, limit switches, door interlocks, and Safe Torque Off (STO) remain independent of Electron and Windows."
       />
     </>
   );
@@ -534,6 +541,7 @@ function AxisControlCard({
   axis,
   increment,
   speedMmS,
+  toleranceUm,
   connected,
   busy,
   onAction,
@@ -541,69 +549,73 @@ function AxisControlCard({
   axis: AxisStatus;
   increment: number;
   speedMmS: number;
+  toleranceUm: number;
   connected: boolean;
   busy: boolean;
   onAction: (action: () => Promise<unknown>, success: string) => Promise<boolean>;
 }) {
   const canJog = connected && axis.homed && axis.statusQuality === 'valid' && !busy;
   const jogButtonClass =
-    'inline-flex h-[31px] min-w-0 cursor-pointer items-center justify-center gap-1 rounded-[5px] border border-[#e2e7ef] bg-white px-[5px] text-[8px] font-semibold whitespace-nowrap text-[#526587] hover:not-disabled:border-[#cdd7eb] hover:not-disabled:bg-[#f4f7fc] hover:not-disabled:text-[#3d5c9e]';
+    'inline-flex h-8 min-w-0 cursor-pointer items-center justify-center gap-1 rounded-[6px] border border-line-strong bg-surface px-2 text-[12px] font-medium whitespace-nowrap text-ink transition-colors hover:not-disabled:border-brand/40 hover:not-disabled:bg-brand-soft hover:not-disabled:text-brand';
   const span = Math.max(1, axis.travelMax - axis.travelMin);
   const pct = Math.max(0, Math.min(100, (((axis.actualPosition ?? 0) - axis.travelMin) / span) * 100));
+  const errUm = axis.statusQuality === 'valid' && axis.followingError !== null ? axis.followingError * 1000 : null;
 
   return (
-    <article className="block min-w-0 rounded-lg border border-[#edf0f5] bg-[#fbfcfe] p-[13px]">
-      <div className="flex items-center gap-[9px]">
+    <article className="flex min-w-0 flex-col rounded-[8px] border border-line bg-surface-subtle p-3.5">
+      <div className="flex items-center gap-2.5">
         <div className={AXIS_LETTER_CLASS}>{axis.axis}</div>
-        <div className="flex flex-1 flex-col gap-[3px]">
-          <strong className="text-[10px] font-bold text-[#45536b]">{axis.axis} axis</strong>
-          <span className="text-[8px] text-[#9ba5b4]">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <strong className="text-[13.5px] font-semibold text-ink">{axis.axis} axis</strong>
+          <span className="font-mono text-[11.5px] text-muted">
             {axis.unit === 'deg' ? 'Rotary' : 'Linear'} · [{axis.travelMin}, +{axis.travelMax}] {axis.unit}
           </span>
         </div>
-        <div className="flex items-center gap-[5px] text-[8px] text-[#8b97a8]">
+        <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-ink-secondary">
           <StatusDot active={axis.homed} />
-          {axis.homed ? 'Referenced' : 'Not referenced'}
+          {axis.homed ? 'Referenced' : 'Unref'}
         </div>
       </div>
 
-      <div className="mt-[11px] mb-[10px] grid grid-cols-3 gap-[7px] rounded-[6px] border border-[#eff1f5] bg-white px-[7px] py-[9px]">
-        <div className="flex min-w-0 flex-col gap-[4px]">
-          <span className="text-[6.5px] font-bold tracking-[0.5px] text-[#9aa5b4]">MACHINE POS</span>
-          <strong className="text-[10px] font-semibold whitespace-nowrap text-[#4a5870] tabular-nums">
+      <div className="mt-3 mb-2.5 grid grid-cols-1 gap-2 rounded-[6px] border border-line bg-surface px-2.5 py-2.5 sm:grid-cols-3">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-[11px] text-muted">Machine</span>
+          <strong className="truncate font-mono text-[12.5px] font-semibold text-ink tabular-nums">
             {axis.statusQuality === 'valid' ? formatNumber(axis.actualPosition) : '—'}{' '}
-            <small className="text-[7px] font-normal text-[#9ba5b4]">{axis.unit}</small>
+            <small className="text-[10.5px] font-normal text-muted">{axis.unit}</small>
           </strong>
         </div>
-        <div className="flex min-w-0 flex-col gap-[4px]">
-          <span className="text-[6.5px] font-bold tracking-[0.5px] text-[#9aa5b4]">WORK (WCO)</span>
-          <strong className="text-[10px] font-semibold whitespace-nowrap text-[#4968b6] tabular-nums">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-[11px] text-muted">Work (WCO)</span>
+          <strong className="truncate font-mono text-[12.5px] font-semibold text-brand tabular-nums">
             {axis.statusQuality === 'valid' ? formatNumber(axis.workPosition) : '—'}{' '}
-            <small className="text-[7px] font-normal text-[#9ba5b4]">{axis.unit}</small>
+            <small className="text-[10.5px] font-normal text-muted">{axis.unit}</small>
           </strong>
         </div>
-        <div className="flex min-w-0 flex-col gap-[4px]">
-          <span className="text-[6.5px] font-bold tracking-[0.5px] text-[#9aa5b4]">FOLLOW ERR</span>
-          <strong className="text-[10px] font-semibold whitespace-nowrap text-[#4a5870] tabular-nums">
-            {axis.statusQuality === 'valid' && axis.followingError !== null
-              ? `${(axis.followingError * 1000).toFixed(1)} µm`
-              : '—'}
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-[11px] text-muted">Follow err</span>
+          <strong className="truncate font-mono text-[12.5px] font-semibold text-ink tabular-nums">
+            {errUm !== null ? `${errUm.toFixed(1)} µm` : '—'}
           </strong>
         </div>
       </div>
 
-      <div className="mb-2.5 flex items-center gap-2 text-[7.5px] text-[#8d99a9]">
-        <span>{axis.negativeLimit ? 'NEG LIM!' : `${axis.travelMin}`}</span>
-        <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-[#e9edf5]">
+      <div className="mb-2">
+        <VernierToleranceBar errorUm={errUm} toleranceUm={toleranceUm} />
+      </div>
+
+      <div className="mb-3 flex items-center gap-2 font-mono text-[11px] text-muted tabular-nums">
+        <span>{axis.negativeLimit ? 'NEG LIM' : `${axis.travelMin}`}</span>
+        <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-line">
           <span
-            className="absolute top-0 h-full w-2 -translate-x-1/2 rounded-full bg-[#4968b6]"
+            className="absolute top-0 h-full w-2 -translate-x-1/2 rounded-full bg-brand"
             style={{ left: `${pct}%` }}
           />
         </div>
-        <span>{axis.positiveLimit ? 'POS LIM!' : `+${axis.travelMax}`}</span>
+        <span>{axis.positiveLimit ? 'POS LIM' : `+${axis.travelMax}`}</span>
       </div>
 
-      <div className="grid grid-cols-[1fr_1.15fr_1fr] gap-[5px]">
+      <div className="grid grid-cols-[1fr_1.15fr_1fr] gap-1.5">
         <button
           type="button"
           className={jogButtonClass}
@@ -615,17 +627,17 @@ function AxisControlCard({
             )
           }
         >
-          <ArrowDownRight size={14} /> Jog −
+          <ArrowDownRight size={14} strokeWidth={1.65} /> Jog −
         </button>
         <button
           type="button"
-          className="inline-flex h-[31px] min-w-0 cursor-pointer items-center justify-center gap-1 rounded-[5px] border border-[#e6ebf6] bg-[#f4f7fd] px-[5px] text-[8px] font-semibold whitespace-nowrap text-[#526caa] hover:not-disabled:border-[#cdd7eb]"
+          className="inline-flex h-8 min-w-0 cursor-pointer items-center justify-center gap-1 rounded-[6px] border border-brand/25 bg-brand-soft px-2 text-[12px] font-medium whitespace-nowrap text-brand transition-colors hover:not-disabled:border-brand/45"
           disabled={!connected || busy}
           onClick={() =>
             void onAction(() => window.zyvora.homeAxis(axis.axis), `${axis.axis} axis referenced to home.`)
           }
         >
-          <Home size={14} /> Reference
+          <Home size={14} strokeWidth={1.65} /> Home
         </button>
         <button
           type="button"
@@ -638,26 +650,26 @@ function AxisControlCard({
             )
           }
         >
-          Jog + <ArrowUpRight size={14} />
+          Jog + <ArrowUpRight size={14} strokeWidth={1.65} />
         </button>
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-1 border-t border-[#eff1f5] pt-2 text-[7.5px] text-[#8d99a9]">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line-subtle pt-2.5 text-[12px]">
         <div className="flex items-center gap-2">
           <button
             type="button"
             disabled={!canJog}
             onClick={() => void onAction(() => window.zyvora.setWorkZero(axis.axis), `${axis.axis} work zero set at current position.`)}
-            className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#e2e7ee] bg-white px-1.5 py-0.5 font-semibold text-[#526caa] hover:not-disabled:bg-[#f4f7fc]"
+            className="inline-flex cursor-pointer items-center gap-1 rounded-[5px] border border-line-strong bg-surface px-2 py-1 text-[11.5px] font-medium text-brand hover:not-disabled:bg-brand-soft"
           >
-            <Crosshair size={11} /> Zero Work
+            <Crosshair size={12} strokeWidth={1.65} /> Zero work
           </button>
           {axis.workOffset !== 0 && (
             <button
               type="button"
               disabled={!connected || busy}
               onClick={() => void onAction(() => window.zyvora.clearWorkZero(axis.axis), `${axis.axis} work offset cleared.`)}
-              className="cursor-pointer border-0 bg-transparent text-[7.5px] font-semibold text-[#7a879b] hover:underline"
+              className="cursor-pointer border-0 bg-transparent text-[11.5px] font-medium text-muted hover:text-ink hover:underline"
             >
               Reset WCO
             </button>
@@ -665,11 +677,11 @@ function AxisControlCard({
         </div>
         <button
           type="button"
-          className="inline-flex cursor-pointer items-center gap-[3px] border-0 bg-transparent p-[2px] text-[7.5px] text-[#a46164]"
+          className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-1 text-[11.5px] font-medium text-danger hover:underline"
           disabled={!connected || busy}
           onClick={() => void onAction(() => window.zyvora.stopAxis(axis.axis), `${axis.axis} software stop acknowledged.`)}
         >
-          <Zap size={12} /> Stop axis*
+          <Square size={12} strokeWidth={1.75} /> Stop axis*
         </button>
       </div>
     </article>

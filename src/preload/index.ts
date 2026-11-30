@@ -1,69 +1,77 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { MachineApi } from '../shared/contracts';
 
+async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
+  const result = await ipcRenderer.invoke(channel, ...args);
+  if (result && typeof result === 'object' && '__zyvoraIpcError' in result) {
+    throw new Error(String((result as { __zyvoraIpcError: unknown }).__zyvoraIpcError));
+  }
+  return result as T;
+}
+
 const api: MachineApi = {
-  getSnapshot: () => ipcRenderer.invoke('app:snapshot'),
-  switchOperatingMode: (mode) => ipcRenderer.invoke('machine:switch-mode', mode),
-  connectSimulation: (config) => ipcRenderer.invoke('machine:connect-simulation', config),
-  disconnectSimulation: () => ipcRenderer.invoke('machine:disconnect-simulation'),
-  pingController: () => ipcRenderer.invoke('machine:ping'),
-  homeAxis: (axis) => ipcRenderer.invoke('machine:home-axis', axis),
-  homeAllAxes: () => ipcRenderer.invoke('machine:home-all'),
-  setWorkZero: (axis) => ipcRenderer.invoke('machine:set-work-zero', axis),
-  clearWorkZero: (axis) => ipcRenderer.invoke('machine:clear-work-zero', axis),
-  jogAxis: (request) => ipcRenderer.invoke('machine:jog-axis', request),
-  stopAxis: (axis) => ipcRenderer.invoke('machine:stop-axis', axis),
-  controlledStop: () => ipcRenderer.invoke('machine:controlled-stop'),
-  startSpindle: (request) => ipcRenderer.invoke('machine:start-spindle', request),
-  stopSpindle: () => ipcRenderer.invoke('machine:stop-spindle'),
-  setPolishingPressure: (targetNewtons) => ipcRenderer.invoke('machine:set-pressure', targetNewtons),
-  injectFaultScenario: (scenario) => ipcRenderer.invoke('machine:inject-fault', scenario),
-  recoverFault: (checklistConfirmed) => ipcRenderer.invoke('machine:recover-fault', checklistConfirmed),
-  applyVisionAlignment: (request) => ipcRenderer.invoke('machine:apply-vision-alignment', request),
+  getSnapshot: () => invoke('app:snapshot'),
+  switchOperatingMode: (mode) => invoke('machine:switch-mode', mode),
+  connectSimulation: (config) => invoke('machine:connect-simulation', config),
+  disconnectSimulation: () => invoke('machine:disconnect-simulation'),
+  pingController: () => invoke('machine:ping'),
+  homeAxis: (axis) => invoke('machine:home-axis', axis),
+  homeAllAxes: () => invoke('machine:home-all'),
+  setWorkZero: (axis) => invoke('machine:set-work-zero', axis),
+  clearWorkZero: (axis) => invoke('machine:clear-work-zero', axis),
+  jogAxis: (request) => invoke('machine:jog-axis', request),
+  stopAxis: (axis) => invoke('machine:stop-axis', axis),
+  controlledStop: () => invoke('machine:controlled-stop'),
+  startSpindle: (request) => invoke('machine:start-spindle', request),
+  stopSpindle: () => invoke('machine:stop-spindle'),
+  setPolishingPressure: (targetNewtons) => invoke('machine:set-pressure', targetNewtons),
+  injectFaultScenario: (scenario) => invoke('machine:inject-fault', scenario),
+  recoverFault: (checklistConfirmed) => invoke('machine:recover-fault', checklistConfirmed),
+  applyVisionAlignment: (request) => invoke('machine:apply-vision-alignment', request),
 
-  createJob: (input) => ipcRenderer.invoke('jobs:create', input),
-  updateJobStatus: (id, status) => ipcRenderer.invoke('jobs:update-status', { id, status }),
-  deleteJob: (id) => ipcRenderer.invoke('jobs:delete', id),
+  createJob: (input) => invoke('jobs:create', input),
+  updateJobStatus: (id, status) => invoke('jobs:update-status', { id, status }),
+  deleteJob: (id) => invoke('jobs:delete', id),
 
-  createDiamond: (input) => ipcRenderer.invoke('diamonds:create', input),
-  updateDiamondGeometry: (input) => ipcRenderer.invoke('diamonds:update-geometry', input),
+  createDiamond: (input) => invoke('diamonds:create', input),
+  updateDiamondGeometry: (input) => invoke('diamonds:update-geometry', input),
   transitionDiamondApproval: (id, status, actor) =>
-    ipcRenderer.invoke('diamonds:transition-approval', { id, status, actor }),
+    invoke('diamonds:transition-approval', { id, status, actor }),
 
-  createRecipe: (input) => ipcRenderer.invoke('recipes:create', input),
-  approveRecipe: (id, approver) => ipcRenderer.invoke('recipes:approve', { id, approver }),
-  generateProgram: (input) => ipcRenderer.invoke('programs:generate', input),
-  approveProgram: (id, approver) => ipcRenderer.invoke('programs:approve', { id, approver }),
-  startProgramExecution: (programId) => ipcRenderer.invoke('programs:start', programId),
-  holdExecution: () => ipcRenderer.invoke('programs:hold'),
-  resumeExecution: () => ipcRenderer.invoke('programs:resume'),
-  abortExecution: () => ipcRenderer.invoke('programs:abort'),
+  createRecipe: (input) => invoke('recipes:create', input),
+  approveRecipe: (id, approver) => invoke('recipes:approve', { id, approver }),
+  generateProgram: (input) => invoke('programs:generate', input),
+  approveProgram: (id, approver) => invoke('programs:approve', { id, approver }),
+  startProgramExecution: (programId) => invoke('programs:start', programId),
+  holdExecution: () => invoke('programs:hold'),
+  resumeExecution: () => invoke('programs:resume'),
+  abortExecution: () => invoke('programs:abort'),
 
-  acknowledgeEvent: (id) => ipcRenderer.invoke('events:acknowledge', id),
-  createCalibration: (input) => ipcRenderer.invoke('calibrations:create', input),
-  runAxisAccuracyCheck: (axis) => ipcRenderer.invoke('calibrations:accuracy-check', axis),
-  saveAxisConfiguration: (config) => ipcRenderer.invoke('settings:save-axis-config', config),
+  acknowledgeEvent: (id) => invoke('events:acknowledge', id),
+  createCalibration: (input) => invoke('calibrations:create', input),
+  runAxisAccuracyCheck: (axis) => invoke('calibrations:accuracy-check', axis),
+  saveAxisConfiguration: (config) => invoke('settings:save-axis-config', config),
 
-  saveVisionInspection: (input) => ipcRenderer.invoke('vision:save-inspection', input),
-  saveCameraCalibration: (input) => ipcRenderer.invoke('vision:save-camera-calibration', input),
+  saveVisionInspection: (input) => invoke('vision:save-inspection', input),
+  saveCameraCalibration: (input) => invoke('vision:save-camera-calibration', input),
 
-  updateDiscoveryProfile: (profile) => ipcRenderer.invoke('settings:update-profile', profile),
+  updateDiscoveryProfile: (profile) => invoke('settings:update-profile', profile),
   updateSafetyChecklistItem: (id, verifiedByEngineering, notes) =>
-    ipcRenderer.invoke('settings:update-safety-checklist', { id, verifiedByEngineering, notes }),
+    invoke('settings:update-safety-checklist', { id, verifiedByEngineering, notes }),
 
-  scanHostPorts: () => ipcRenderer.invoke('hardware:scan-ports'),
-  createHardwareDevice: (input) => ipcRenderer.invoke('hardware:create', input),
-  updateHardwareDevice: (input) => ipcRenderer.invoke('hardware:update', input),
-  deleteHardwareDevice: (id) => ipcRenderer.invoke('hardware:delete', id),
-  probeHardwareDevice: (id) => ipcRenderer.invoke('hardware:probe', id),
-  activateControllerDevice: (id) => ipcRenderer.invoke('hardware:activate-controller', id),
+  scanHostPorts: () => invoke('hardware:scan-ports'),
+  createHardwareDevice: (input) => invoke('hardware:create', input),
+  updateHardwareDevice: (input) => invoke('hardware:update', input),
+  deleteHardwareDevice: (id) => invoke('hardware:delete', id),
+  probeHardwareDevice: (id) => invoke('hardware:probe', id),
+  activateControllerDevice: (id) => invoke('hardware:activate-controller', id),
 
-  exportReport: () => ipcRenderer.invoke('reports:export'),
-  exportPdfReport: (request) => ipcRenderer.invoke('reports:export-pdf', request),
-  runIntegrityCheck: () => ipcRenderer.invoke('database:integrity-check'),
-  backupWorkspace: () => ipcRenderer.invoke('database:backup'),
-  restoreWorkspace: () => ipcRenderer.invoke('database:restore'),
-  clearSampleData: () => ipcRenderer.invoke('database:clear-sample-data'),
+  exportReport: () => invoke('reports:export'),
+  exportPdfReport: (request) => invoke('reports:export-pdf', request),
+  runIntegrityCheck: () => invoke('database:integrity-check'),
+  backupWorkspace: () => invoke('database:backup'),
+  restoreWorkspace: () => invoke('database:restore'),
+  clearSampleData: () => invoke('database:clear-sample-data'),
 };
 
 contextBridge.exposeInMainWorld('zyvora', api);

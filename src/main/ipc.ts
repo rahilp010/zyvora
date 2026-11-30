@@ -174,13 +174,31 @@ function assertTrustedSender(event: IpcMainInvokeEvent) {
   }
 }
 
+function formatIpcError(reason: unknown): string {
+  if (reason instanceof z.ZodError) {
+    const issues = reason.issues.slice(0, 2).map((issue) => {
+      const path = issue.path.length ? `${issue.path.join('.')}: ` : '';
+      return `${path}${issue.message}`;
+    });
+    return issues.length ? `Validation error — ${issues.join(' · ')}` : 'Invalid input provided.';
+  }
+  if (reason instanceof Error) {
+    return reason.message || 'The requested operation failed.';
+  }
+  return String(reason || 'The requested operation failed.');
+}
+
 function registerHandler(
   channel: string,
   handler: (_event: IpcMainInvokeEvent, input?: unknown) => unknown,
 ) {
-  ipcMain.handle(channel, (event, input) => {
+  ipcMain.handle(channel, async (event, input) => {
     assertTrustedSender(event);
-    return handler(event, input);
+    try {
+      return await handler(event, input);
+    } catch (reason) {
+      return { __zyvoraIpcError: formatIpcError(reason) };
+    }
   });
 }
 
@@ -189,57 +207,61 @@ export function registerIpcHandlers(database: AppDatabase, gateway: HardwareGate
   let activeJobId: string | null = null;
 
   gateway.subscribe((event) => {
-    if (event.type === 'alarm.raised') {
-      database.recordEvent({
-        eventCode: event.eventCode,
-        severity: event.severity,
-        category: event.category,
-        source: event.source,
-        message: event.message,
-        recommendedAction: event.recommendedAction,
-        machineStateAtEvent: event.machineState,
-      });
-      if (activeRunId) {
-        database.updateExecutionRun(activeRunId, {
-          status: 'Faulted',
-          summaryNote: `${event.eventCode}: ${event.message}`,
+    try {
+      if (event.type === 'alarm.raised') {
+        database.recordEvent({
+          eventCode: event.eventCode,
+          severity: event.severity,
+          category: event.category,
+          source: event.source,
+          message: event.message,
+          recommendedAction: event.recommendedAction,
+          machineStateAtEvent: event.machineState,
         });
-        activeRunId = null;
-      }
-    } else if (event.type === 'program.progress' && activeRunId) {
-      const sensors = gateway.getSensorTelemetry();
-      const maxErr = gateway.getAxes().reduce((m, a) => Math.max(m, Math.abs(a.followingError ?? 0)), 0);
-      database.updateExecutionRun(activeRunId, {
-        progress: event.progress,
-        maxFollowingErrorMm: maxErr,
-        peakTempC: sensors.spindleTempC,
-        peakVibrationMmS: sensors.vibrationMmS,
-      });
-      if (activeJobId && event.progress < 100) {
-        try {
-          const job = database.getSnapshot().jobs.find((j) => j.id === activeJobId);
-          if (job && job.status === 'Queued') {
-            database.updateJobStatus(activeJobId, 'In progress');
+        if (activeRunId) {
+          database.updateExecutionRun(activeRunId, {
+            status: 'Faulted',
+            summaryNote: `${event.eventCode}: ${event.message}`,
+          });
+          activeRunId = null;
+        }
+      } else if (event.type === 'program.progress' && activeRunId) {
+        const sensors = gateway.getSensorTelemetry();
+        const maxErr = gateway.getAxes().reduce((m, a) => Math.max(m, Math.abs(a.followingError ?? 0)), 0);
+        database.updateExecutionRun(activeRunId, {
+          progress: event.progress,
+          maxFollowingErrorMm: maxErr,
+          peakTempC: sensors.spindleTempC,
+          peakVibrationMmS: sensors.vibrationMmS,
+        });
+        if (activeJobId && event.progress < 100) {
+          try {
+            const job = database.getSnapshot().jobs.find((j) => j.id === activeJobId);
+            if (job && job.status === 'Queued') {
+              database.updateJobStatus(activeJobId, 'In progress');
+            }
+          } catch {
+            // ignore
           }
-        } catch {
-          // ignore
         }
-      }
-    } else if (event.type === 'program.completed' && activeRunId) {
-      database.updateExecutionRun(activeRunId, {
-        status: 'Completed',
-        progress: 100,
-        summaryNote: event.result,
-      });
-      if (activeJobId) {
-        try {
-          database.updateJobStatus(activeJobId, 'Complete');
-        } catch {
-          // ignore
+      } else if (event.type === 'program.completed' && activeRunId) {
+        database.updateExecutionRun(activeRunId, {
+          status: 'Completed',
+          progress: 100,
+          summaryNote: event.result,
+        });
+        if (activeJobId) {
+          try {
+            database.updateJobStatus(activeJobId, 'Complete');
+          } catch {
+            // ignore
+          }
         }
+        activeRunId = null;
+        activeJobId = null;
       }
-      activeRunId = null;
-      activeJobId = null;
+    } catch (err) {
+      console.error('[ZYVORA gateway subscriber]', err);
     }
   });
 
@@ -333,17 +355,25 @@ export function registerIpcHandlers(database: AppDatabase, gateway: HardwareGate
         ...(parsed.endpoint ? { controllerEndpoint: parsed.endpoint } : {}),
       });
     }
-    const status = await gateway.connect(parsed);
-    if (parsed?.adapterId !== 'simulation') {
-      database.recordHardwareProbe(
-        'hw-controller-primary',
-        true,
-        `Connected ${status.adapterId} @ ${status.endpoint}`,
-        0,
-        new Date().toISOString(),
-      );
+    try {
+      const status = await gateway.connect(parsed);
+      if (parsed?.adapterId !== 'simulation') {
+        database.recordHardwareProbe(
+          'hw-controller-primary',
+          true,
+          `Connected ${status.adapterId} @ ${status.endpoint}`,
+          0,
+          new Date().toISOString(),
+        );
+      }
+      return status;
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : 'Unable to connect to hardware controller.';
+      if (parsed?.adapterId !== 'simulation') {
+        database.recordHardwareProbe('hw-controller-primary', false, message, 0, new Date().toISOString());
+      }
+      throw new Error(message);
     }
-    return status;
   });
 
   registerHandler('machine:disconnect-simulation', () => gateway.disconnect());
