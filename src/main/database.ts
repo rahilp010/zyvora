@@ -8,11 +8,14 @@ import type {
   CalibrationRecord,
   CalibrationTestPoint,
   CameraCalibration,
+  ControllerAdapterId,
   DashboardSnapshot,
   DiamondRecord,
   EventCategory,
   ExecutionRun,
   GenerateProgramInput,
+  HardwareDevice,
+  HardwareTransportType,
   Job,
   MachineDiscoveryProfile,
   MachineEvent,
@@ -20,6 +23,7 @@ import type {
   NewCalibrationInput,
   NewCameraCalibrationInput,
   NewDiamondInput,
+  NewHardwareDeviceInput,
   NewInspectionInput,
   NewJobInput,
   NewRecipeInput,
@@ -27,6 +31,7 @@ import type {
   RoadmapStageStatus,
   SafetyChecklistItem,
   UpdateDiamondGeometryInput,
+  UpdateHardwareDeviceInput,
   VisionInspection,
 } from '../shared/contracts';
 import {
@@ -203,6 +208,47 @@ const visionInspectionRowSchema = z.object({
   created_at: z.string(),
 });
 
+const hardwareDeviceRowSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  category: z.enum(['controller', 'servo', 'spindle', 'camera', 'safety', 'sensor']),
+  vendor_model: z.string(),
+  transport: z.enum(['simulation', 'ethercat', 'modbus-tcp', 'serial', 'canopen', 'ethernet', 'usb', 'hardwired']),
+  port: z.string(),
+  baud_or_rate: z.string(),
+  unit_or_node_id: z.string(),
+  firmware_or_rev: z.string(),
+  adapter_id: z.enum(['simulation', 'ethercat', 'modbus-tcp', 'serial-grbl', 'canopen', 'vendor-ethernet']).nullable(),
+  axis_id: z.string().nullable(),
+  enabled: z.number(),
+  is_simulated: z.number(),
+  is_primary_controller: z.number(),
+  last_probe_ok: z.number().nullable(),
+  last_probe_message: z.string().nullable(),
+  last_latency_ms: z.number().nullable(),
+  last_checked_at: z.string().nullable(),
+  notes: z.string(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+function adapterToTransport(adapterId: ControllerAdapterId): HardwareTransportType {
+  switch (adapterId) {
+    case 'simulation':
+      return 'simulation';
+    case 'ethercat':
+      return 'ethercat';
+    case 'modbus-tcp':
+      return 'modbus-tcp';
+    case 'serial-grbl':
+      return 'serial';
+    case 'canopen':
+      return 'canopen';
+    case 'vendor-ethernet':
+      return 'ethernet';
+  }
+}
+
 const DEFAULT_DISCOVERY_PROFILE: MachineDiscoveryProfile = {
   buildType: 'New diamond-cutting machine',
   machineModel: 'ZYVORA-DC300 Prototype',
@@ -292,6 +338,7 @@ export class AppDatabase {
       calibrations: this.db.prepare('SELECT * FROM calibration_records ORDER BY performed_at DESC').all().map((row) => rowToCalibration(calibrationRowSchema.parse(row))),
       cameraCalibration: this.getCameraCalibration(),
       inspections: this.db.prepare('SELECT * FROM vision_inspections ORDER BY created_at DESC LIMIT 50').all().map((row) => rowToInspection(visionInspectionRowSchema.parse(row))),
+      hardwareDevices: this.getHardwareDevices(),
       profile: this.getDiscoveryProfile(),
       safetyChecklist: this.getSafetyChecklist(),
       roadmap: ROADMAP_STAGES,
@@ -897,10 +944,208 @@ export class AppDatabase {
       if (patch.rotaryAxisEnabled !== undefined) {
         this.db.prepare('UPDATE axis_configurations SET enabled = ? WHERE axis_name = ?')
           .run(patch.rotaryAxisEnabled ? 1 : 0, 'A');
+        this.db.prepare('UPDATE hardware_devices SET enabled = ?, updated_at = ? WHERE id = ?')
+          .run(patch.rotaryAxisEnabled ? 1 : 0, next.updatedAt, 'hw-servo-a');
+      }
+      if (patch.controllerAdapter !== undefined || patch.controllerEndpoint !== undefined) {
+        this.db
+          .prepare(
+            `UPDATE hardware_devices
+             SET adapter_id = ?, transport = ?, port = ?, is_simulated = ?, updated_at = ?
+             WHERE is_primary_controller = 1`,
+          )
+          .run(
+            next.controllerAdapter,
+            adapterToTransport(next.controllerAdapter),
+            next.controllerEndpoint,
+            next.controllerAdapter === 'simulation' ? 1 : 0,
+            next.updatedAt,
+          );
       }
       this.audit('profile.updated', 'settings', 'discovery_profile', `${next.controllerAdapter} / rotary=${next.rotaryAxisEnabled}`);
     });
     return next;
+  }
+
+  getHardwareDevices(): HardwareDevice[] {
+    return this.db
+      .prepare('SELECT * FROM hardware_devices ORDER BY is_primary_controller DESC, category ASC, name ASC')
+      .all()
+      .map((row) => rowToHardwareDevice(hardwareDeviceRowSchema.parse(row)));
+  }
+
+  getHardwareDevice(id: string): HardwareDevice {
+    const row = this.db.prepare('SELECT * FROM hardware_devices WHERE id = ?').get(id);
+    if (!row) throw new Error('Hardware device not found.');
+    return rowToHardwareDevice(hardwareDeviceRowSchema.parse(row));
+  }
+
+  createHardwareDevice(input: NewHardwareDeviceInput): HardwareDevice {
+    const id = randomUUID();
+    const ts = now();
+    this.transaction(() => {
+      this.db
+        .prepare(
+          `INSERT INTO hardware_devices (
+            id, name, category, vendor_model, transport, port, baud_or_rate, unit_or_node_id,
+            firmware_or_rev, adapter_id, axis_id, enabled, is_simulated, is_primary_controller,
+            notes, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+        )
+        .run(
+          id,
+          input.name.trim(),
+          input.category,
+          input.vendorModel.trim(),
+          input.transport,
+          input.port.trim(),
+          input.baudOrRate.trim(),
+          input.unitOrNodeId.trim(),
+          input.firmwareOrRev.trim(),
+          input.adapterId ?? null,
+          input.axisId ?? null,
+          input.enabled ? 1 : 0,
+          input.isSimulated ? 1 : 0,
+          input.notes.trim(),
+          ts,
+          ts,
+        );
+      this.audit('hardware.created', 'hardware_device', id, `${input.name.trim()} @ ${input.port.trim()}`);
+    });
+    return this.getHardwareDevice(id);
+  }
+
+  updateHardwareDevice(input: UpdateHardwareDeviceInput): HardwareDevice {
+    const ts = now();
+    this.transaction(() => {
+      const existing = this.getHardwareDevice(input.id);
+      this.db
+        .prepare(
+          `UPDATE hardware_devices
+           SET name = ?, category = ?, vendor_model = ?, transport = ?, port = ?, baud_or_rate = ?,
+               unit_or_node_id = ?, firmware_or_rev = ?, adapter_id = ?, axis_id = ?,
+               enabled = ?, is_simulated = ?, notes = ?, updated_at = ?
+           WHERE id = ?`,
+        )
+        .run(
+          input.name.trim(),
+          input.category,
+          input.vendorModel.trim(),
+          input.transport,
+          input.port.trim(),
+          input.baudOrRate.trim(),
+          input.unitOrNodeId.trim(),
+          input.firmwareOrRev.trim(),
+          input.adapterId ?? null,
+          input.axisId ?? null,
+          input.enabled ? 1 : 0,
+          input.isSimulated ? 1 : 0,
+          input.notes.trim(),
+          ts,
+          input.id,
+        );
+      if (existing.isPrimaryController) {
+        const currentProfile = this.getDiscoveryProfile();
+        const nextProfile: MachineDiscoveryProfile = {
+          ...currentProfile,
+          controllerAdapter: input.adapterId ?? currentProfile.controllerAdapter,
+          controllerEndpoint: input.port.trim(),
+          updatedAt: ts,
+        };
+        this.db
+          .prepare(
+            `INSERT INTO application_settings (key, value_json, updated_at)
+             VALUES ('discovery_profile', ?, ?)
+             ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
+          )
+          .run(JSON.stringify(nextProfile), ts);
+      }
+      if (existing.id === 'hw-servo-a') {
+        this.db.prepare('UPDATE axis_configurations SET enabled = ? WHERE axis_name = ?').run(input.enabled ? 1 : 0, 'A');
+        const currentProfile = this.getDiscoveryProfile();
+        const nextProfile: MachineDiscoveryProfile = {
+          ...currentProfile,
+          rotaryAxisEnabled: input.enabled,
+          updatedAt: ts,
+        };
+        this.db
+          .prepare(
+            `INSERT INTO application_settings (key, value_json, updated_at)
+             VALUES ('discovery_profile', ?, ?)
+             ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
+          )
+          .run(JSON.stringify(nextProfile), ts);
+      }
+      this.audit('hardware.updated', 'hardware_device', input.id, `${input.name.trim()} @ ${input.port.trim()}`);
+    });
+    return this.getHardwareDevice(input.id);
+  }
+
+  deleteHardwareDevice(id: string) {
+    this.transaction(() => {
+      const existing = this.getHardwareDevice(id);
+      if (existing.isPrimaryController) {
+        throw new Error('Cannot delete the primary active controller entry. Switch primary controller first.');
+      }
+      this.db.prepare('DELETE FROM hardware_devices WHERE id = ?').run(id);
+      this.audit('hardware.deleted', 'hardware_device', id, existing.name);
+    });
+  }
+
+  recordHardwareProbe(id: string, ok: boolean, message: string, latencyMs: number, checkedAt: string): HardwareDevice {
+    this.transaction(() => {
+      this.db
+        .prepare(
+          `UPDATE hardware_devices
+           SET last_probe_ok = ?, last_probe_message = ?, last_latency_ms = ?, last_checked_at = ?, updated_at = ?
+           WHERE id = ?`,
+        )
+        .run(ok ? 1 : 0, message, latencyMs, checkedAt, checkedAt, id);
+      this.audit('hardware.probed', 'hardware_device', id, `${ok ? 'OK' : 'FAIL'} (${latencyMs} ms)`);
+    });
+    return this.getHardwareDevice(id);
+  }
+
+  activateControllerDevice(id: string): MachineDiscoveryProfile {
+    const device = this.getHardwareDevice(id);
+    if (device.category !== 'controller') {
+      throw new Error('Only controller category hardware devices can be set as the primary motion controller.');
+    }
+    const adapterId: ControllerAdapterId =
+      device.adapterId ??
+      (device.transport === 'simulation'
+        ? 'simulation'
+        : device.transport === 'ethercat'
+          ? 'ethercat'
+          : device.transport === 'modbus-tcp'
+            ? 'modbus-tcp'
+            : device.transport === 'serial'
+              ? 'serial-grbl'
+              : device.transport === 'canopen'
+                ? 'canopen'
+                : 'vendor-ethernet');
+    const ts = now();
+    const nextProfile: MachineDiscoveryProfile = {
+      ...this.getDiscoveryProfile(),
+      controllerAdapter: adapterId,
+      controllerEndpoint: device.port,
+      updatedAt: ts,
+    };
+    this.transaction(() => {
+      this.db.prepare('UPDATE hardware_devices SET is_primary_controller = 0, updated_at = ?').run(ts);
+      this.db
+        .prepare('UPDATE hardware_devices SET is_primary_controller = 1, adapter_id = ?, enabled = 1, updated_at = ? WHERE id = ?')
+        .run(adapterId, ts, id);
+      this.db
+        .prepare(
+          `INSERT INTO application_settings (key, value_json, updated_at)
+           VALUES ('discovery_profile', ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
+        )
+        .run(JSON.stringify(nextProfile), ts);
+      this.audit('hardware.activated_controller', 'hardware_device', id, `${adapterId} @ ${device.port}`);
+    });
+    return nextProfile;
   }
 
   getSafetyChecklist(): SafetyChecklistItem[] {
@@ -1187,6 +1432,37 @@ export class AppDatabase {
         this.db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)').run(2, now());
       });
     }
+
+    if (version < 3) {
+      this.transaction(() => {
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS hardware_devices (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            category TEXT NOT NULL CHECK (category IN ('controller', 'servo', 'spindle', 'camera', 'safety', 'sensor')),
+            vendor_model TEXT NOT NULL,
+            transport TEXT NOT NULL CHECK (transport IN ('simulation', 'ethercat', 'modbus-tcp', 'serial', 'canopen', 'ethernet', 'usb', 'hardwired')),
+            port TEXT NOT NULL,
+            baud_or_rate TEXT NOT NULL,
+            unit_or_node_id TEXT NOT NULL,
+            firmware_or_rev TEXT NOT NULL,
+            adapter_id TEXT,
+            axis_id TEXT,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            is_simulated INTEGER NOT NULL DEFAULT 1,
+            is_primary_controller INTEGER NOT NULL DEFAULT 0,
+            last_probe_ok INTEGER,
+            last_probe_message TEXT,
+            last_latency_ms INTEGER,
+            last_checked_at TEXT,
+            notes TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          );
+        `);
+        this.db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)').run(3, now());
+      });
+    }
   }
 
   private seedDemoData() {
@@ -1203,6 +1479,192 @@ export class AppDatabase {
         insertAxis.run('Y', 'mm', 1, -50, 50, 50, 250, 0.015, 0.002, 'Linear scale', 0.1, 'CAL-SIM-R1');
         insertAxis.run('Z', 'mm', 1, -50, 50, 30, 150, 0.015, 0.003, 'Linear scale', 0.1, 'CAL-SIM-R1');
         insertAxis.run('A', 'deg', 0, -360, 360, 180, 600, 0.05, 0.005, 'Servo rotary encoder', 0.5, 'CAL-SIM-R1');
+      });
+    }
+
+    const hardwareCount = z.object({ count: z.number() }).parse(this.db.prepare('SELECT COUNT(*) AS count FROM hardware_devices').get()).count;
+    if (hardwareCount === 0) {
+      const profile = this.getDiscoveryProfile();
+      const ts = now();
+      this.transaction(() => {
+        const insertHw = this.db.prepare(`
+          INSERT INTO hardware_devices (
+            id, name, category, vendor_model, transport, port, baud_or_rate, unit_or_node_id,
+            firmware_or_rev, adapter_id, axis_id, enabled, is_simulated, is_primary_controller,
+            notes, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+        insertHw.run(
+          'hw-controller-primary',
+          'ZYVORA Primary Motion Controller',
+          'controller',
+          'MockMotionController / Gateway Adapter',
+          adapterToTransport(profile.controllerAdapter),
+          profile.controllerEndpoint,
+          '1000 Hz Cycle',
+          'Master 0',
+          'SIM 2.0 (EtherCAT Model)',
+          profile.controllerAdapter,
+          null,
+          1,
+          profile.controllerAdapter === 'simulation' ? 1 : 0,
+          1,
+          'Primary controller bound to HardwareGateway. Switch adapters or configure physical port here.',
+          ts,
+          ts,
+        );
+        insertHw.run(
+          'hw-servo-x',
+          'X-Axis Servo Drive & Linear Scale',
+          'servo',
+          'Closed-Loop AC Servo + 0.1 µm Linear Encoder',
+          'ethercat',
+          'ethercat://nic0:slave1',
+          '1000 Hz DC',
+          'Slave #1 (Axis X)',
+          'CAL-SIM-R1',
+          null,
+          'X',
+          1,
+          1,
+          0,
+          'Linear stage travel [-50, +50] mm with closed-loop following error supervision.',
+          ts,
+          ts,
+        );
+        insertHw.run(
+          'hw-servo-y',
+          'Y-Axis Servo Drive & Linear Scale',
+          'servo',
+          'Closed-Loop AC Servo + 0.1 µm Linear Encoder',
+          'ethercat',
+          'ethercat://nic0:slave2',
+          '1000 Hz DC',
+          'Slave #2 (Axis Y)',
+          'CAL-SIM-R1',
+          null,
+          'Y',
+          1,
+          1,
+          0,
+          'Linear stage travel [-50, +50] mm with closed-loop following error supervision.',
+          ts,
+          ts,
+        );
+        insertHw.run(
+          'hw-servo-z',
+          'Z-Axis Spindle Feed Servo & Scale',
+          'servo',
+          'Closed-Loop AC Servo + 0.1 µm Linear Encoder',
+          'ethercat',
+          'ethercat://nic0:slave3',
+          '1000 Hz DC',
+          'Slave #3 (Axis Z)',
+          'CAL-SIM-R1',
+          null,
+          'Z',
+          1,
+          1,
+          0,
+          'Vertical plunge & pressure-control feed axis [-50, +50] mm.',
+          ts,
+          ts,
+        );
+        insertHw.run(
+          'hw-servo-a',
+          'A-Axis Rotary Faceting Indexer',
+          'servo',
+          'Direct-Drive Rotary Servo + 0.5 µm eq. Encoder',
+          'ethercat',
+          'ethercat://nic0:slave4',
+          '1000 Hz DC',
+          'Slave #4 (Axis A)',
+          'CAL-SIM-R1',
+          null,
+          'A',
+          profile.rotaryAxisEnabled ? 1 : 0,
+          1,
+          0,
+          'Optional rotary indexing axis (-360° to +360°); toggle enable in settings or here.',
+          ts,
+          ts,
+        );
+        insertHw.run(
+          'hw-spindle-vfd',
+          'Diamond Cutting / Scaife Spindle VFD',
+          'spindle',
+          'High-Speed Ceramic Bearing Spindle Drive',
+          'modbus-tcp',
+          '192.168.10.50:502',
+          '20 Hz Poll',
+          'Unit #2 (400–24k RPM)',
+          'VFD-FW 4.2',
+          null,
+          null,
+          1,
+          1,
+          0,
+          'Respects Test-Rig Mode interlock (spindle rotation locked during axis-only verification).',
+          ts,
+          ts,
+        );
+        insertHw.run(
+          'hw-camera-coax',
+          'Coaxial Optical Microscope Camera',
+          'camera',
+          '2.0x Telecentric C-Mount Optical Sensor',
+          'usb',
+          'USB3-CAM0',
+          '5 Gbps USB3',
+          'CAM-SIM-R1',
+          'UVC 1.5',
+          null,
+          null,
+          1,
+          1,
+          0,
+          'Used in Camera & Vision for diamond centering, orientation detection, and table measurement.',
+          ts,
+          ts,
+        );
+        insertHw.run(
+          'hw-safety-plc',
+          'Independent Safety PLC & STO Chain',
+          'safety',
+          'Dual-Channel E-Stop / Guard Interlock / STO Relay',
+          'hardwired',
+          'HARDWIRED-STO-CH1/2',
+          '24 VDC Dual-Ch',
+          'PL e / Cat 3',
+          'IEC 60204-1 / ISO 13849-1',
+          null,
+          null,
+          1,
+          1,
+          0,
+          'Hardware safety loop operates independently of Electron and Windows.',
+          ts,
+          ts,
+        );
+        insertHw.run(
+          'hw-sensors-daq',
+          'Process Telemetry & Load Cell DAQ',
+          'sensor',
+          'Spindle Temp / Tri-Axis Vib / Polishing Force / Coolant',
+          'modbus-tcp',
+          '192.168.10.60:502',
+          '50 Hz Telemetry',
+          'Unit #3 (Ch 1–6)',
+          'DAQ-2.1',
+          null,
+          null,
+          1,
+          1,
+          0,
+          'Monitors thermal drift, spindle vibration, polishing force (N), and coolant flow (L/min).',
+          ts,
+          ts,
+        );
       });
     }
 
@@ -1597,5 +2059,31 @@ function rowToInspection(row: z.infer<typeof visionInspectionRowSchema>): Vision
     inspectedBy: row.inspected_by,
     notes: row.notes,
     createdAt: row.created_at,
+  };
+}
+
+function rowToHardwareDevice(row: z.infer<typeof hardwareDeviceRowSchema>): HardwareDevice {
+  return {
+    id: row.id,
+    name: row.name,
+    category: row.category,
+    vendorModel: row.vendor_model,
+    transport: row.transport,
+    port: row.port,
+    baudOrRate: row.baud_or_rate,
+    unitOrNodeId: row.unit_or_node_id,
+    firmwareOrRev: row.firmware_or_rev,
+    adapterId: row.adapter_id,
+    axisId: row.axis_id,
+    enabled: row.enabled === 1,
+    isSimulated: row.is_simulated === 1,
+    isPrimaryController: row.is_primary_controller === 1,
+    lastProbeOk: row.last_probe_ok === null ? null : row.last_probe_ok === 1,
+    lastProbeMessage: row.last_probe_message,
+    lastLatencyMs: row.last_latency_ms,
+    lastCheckedAt: row.last_checked_at,
+    notes: row.notes,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }

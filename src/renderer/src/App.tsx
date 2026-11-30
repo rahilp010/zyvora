@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronRight,
   CircleHelp,
+  Cpu,
   Ellipsis,
   FileBarChart2,
   Gem,
@@ -36,6 +37,7 @@ import {
 } from './components/UiPrimitives';
 import { DashboardPage, type PageId } from './features/DashboardPage';
 import { MachineControlPage } from './features/MachineControlPage';
+import { HardwarePage } from './features/HardwarePage';
 import { DiamondsPage } from './features/DiamondsPage';
 import { CuttingPage } from './features/CuttingPage';
 import { PolishingPage } from './features/PolishingPage';
@@ -49,6 +51,7 @@ type DialogId = 'job' | 'diamond' | 'calibration' | null;
 const navigation: { id: PageId; label: string; icon: typeof LayoutDashboard; group: string }[] = [
   { id: 'dashboard', label: 'Machine dashboard', icon: LayoutDashboard, group: 'WORKSPACE' },
   { id: 'machine', label: 'Axis & 3D control', icon: Axis3D, group: 'WORKSPACE' },
+  { id: 'hardware', label: 'Hardware manager', icon: Cpu, group: 'WORKSPACE' },
   { id: 'diamonds', label: 'Diamond & geometry', icon: Gem, group: 'DESIGN & PROCESS' },
   { id: 'cutting', label: 'Automatic cutting', icon: Zap, group: 'DESIGN & PROCESS' },
   { id: 'polishing', label: 'Automatic polishing', icon: Sparkles, group: 'DESIGN & PROCESS' },
@@ -63,6 +66,7 @@ const navigation: { id: PageId; label: string; icon: typeof LayoutDashboard; gro
 const pageTitles: Record<PageId, { title: string; subtitle: string }> = {
   dashboard: { title: 'Machine dashboard', subtitle: 'Live machine status, axis feedback, spindle speed, temperature, alarms and job progress.' },
   machine: { title: 'Axis control & 3D view', subtitle: 'Manual X/Y/Z/(A) movement, jog controls, homing, work zeroing, limits & controller adapters.' },
+  hardware: { title: 'Hardware manager', subtitle: 'Inspect hardware status, device names, ports, protocols, live telemetry & host port discovery.' },
   diamonds: { title: 'Diamond design & geometry', subtitle: 'Diamond shape, 3D parametric preview, dimensions, facet angles & polishing parameters.' },
   cutting: { title: 'Automatic cutting', subtitle: 'Load verified cutting programs, simulate 3D toolpaths, execute operations and monitor feedback.' },
   polishing: { title: 'Automatic polishing', subtitle: 'Polishing sequences, controlled pressure, spindle speed and real-time process monitoring.' },
@@ -195,6 +199,8 @@ function App() {
         );
       case 'machine':
         return <MachineControlPage snapshot={snapshot} busy={busy} onAction={runAction} />;
+      case 'hardware':
+        return <HardwarePage snapshot={snapshot} busy={busy} onAction={runAction} />;
       case 'diamonds':
         return (
           <DiamondsPage

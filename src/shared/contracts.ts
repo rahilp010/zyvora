@@ -11,6 +11,109 @@ export type ControllerAdapterId =
   | 'canopen'
   | 'vendor-ethernet';
 
+export type HardwareCategory =
+  | 'controller'
+  | 'servo'
+  | 'spindle'
+  | 'camera'
+  | 'safety'
+  | 'sensor';
+
+export type HardwareTransportType =
+  | 'simulation'
+  | 'ethercat'
+  | 'modbus-tcp'
+  | 'serial'
+  | 'canopen'
+  | 'ethernet'
+  | 'usb'
+  | 'hardwired';
+
+export type HardwareConnectionStatus =
+  | 'online'
+  | 'simulated'
+  | 'standby'
+  | 'offline'
+  | 'fault'
+  | 'locked'
+  | 'disabled'
+  | 'unknown';
+
+export interface HardwareDevice {
+  id: string;
+  name: string;
+  category: HardwareCategory;
+  vendorModel: string;
+  transport: HardwareTransportType;
+  port: string;
+  baudOrRate: string;
+  unitOrNodeId: string;
+  firmwareOrRev: string;
+  adapterId: ControllerAdapterId | null;
+  axisId: AxisId | null;
+  enabled: boolean;
+  isSimulated: boolean;
+  isPrimaryController: boolean;
+  lastProbeOk: boolean | null;
+  lastProbeMessage: string | null;
+  lastLatencyMs: number | null;
+  lastCheckedAt: string | null;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NewHardwareDeviceInput {
+  name: string;
+  category: HardwareCategory;
+  vendorModel: string;
+  transport: HardwareTransportType;
+  port: string;
+  baudOrRate: string;
+  unitOrNodeId: string;
+  firmwareOrRev: string;
+  adapterId?: ControllerAdapterId | null;
+  axisId?: AxisId | null;
+  enabled: boolean;
+  isSimulated: boolean;
+  notes: string;
+}
+
+export interface UpdateHardwareDeviceInput extends NewHardwareDeviceInput {
+  id: string;
+}
+
+export interface HostSerialPortInfo {
+  port: string;
+  label: string;
+  source: 'windows-registry' | 'posix-dev';
+}
+
+export interface HostNetworkInterfaceInfo {
+  name: string;
+  address: string;
+  family: 'IPv4' | 'IPv6';
+  mac: string;
+  internal: boolean;
+}
+
+export interface HostPortScanResult {
+  scannedAt: string;
+  platform: string;
+  serialPorts: HostSerialPortInfo[];
+  networkInterfaces: HostNetworkInterfaceInfo[];
+  note: string;
+}
+
+export interface HardwareProbeResult {
+  deviceId: string;
+  ok: boolean;
+  status: HardwareConnectionStatus;
+  latencyMs: number;
+  message: string;
+  checkedAt: string;
+}
+
 export type MachineState =
   | 'OFFLINE'
   | 'CONNECTING'
@@ -454,6 +557,7 @@ export interface DashboardSnapshot {
   calibrations: CalibrationRecord[];
   cameraCalibration: CameraCalibration;
   inspections: VisionInspection[];
+  hardwareDevices: HardwareDevice[];
   profile: MachineDiscoveryProfile;
   safetyChecklist: SafetyChecklistItem[];
   roadmap: RoadmapStageStatus[];
@@ -616,6 +720,13 @@ export interface MachineApi {
 
   updateDiscoveryProfile(profile: Partial<MachineDiscoveryProfile>): Promise<MachineDiscoveryProfile>;
   updateSafetyChecklistItem(id: string, verifiedByEngineering: boolean, notes: string): Promise<SafetyChecklistItem[]>;
+
+  scanHostPorts(): Promise<HostPortScanResult>;
+  createHardwareDevice(input: NewHardwareDeviceInput): Promise<HardwareDevice>;
+  updateHardwareDevice(input: UpdateHardwareDeviceInput): Promise<HardwareDevice>;
+  deleteHardwareDevice(id: string): Promise<void>;
+  probeHardwareDevice(id: string): Promise<HardwareProbeResult>;
+  activateControllerDevice(id: string): Promise<MachineDiscoveryProfile>;
 
   exportReport(): Promise<string>;
   exportPdfReport(request: { kind: PdfReportKind; id?: string }): Promise<string>;

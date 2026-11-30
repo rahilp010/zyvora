@@ -7,6 +7,7 @@ import { z } from 'zod';
 import type { DashboardSnapshot } from '../shared/contracts';
 import type { AppDatabase } from './database';
 import type { HardwareGateway } from './hardware/services/HardwareGateway';
+import { probeHardwareDevice, scanHostPorts } from './hardware/services/PortDiscoveryService';
 import { generatePdfReportBuffer } from './reports/pdf-generator';
 
 const axisSchema = z.string().regex(/^[A-Z]$/, 'Axis identifier is invalid.');
@@ -142,6 +143,22 @@ const cameraCalibrationSchema = z.object({
   repeatabilityUm: z.number().positive().max(500),
   calibratedBy: z.string().trim().min(1).max(80),
   dueAt: z.string().datetime(),
+});
+
+const hardwareDeviceSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  category: z.enum(['controller', 'servo', 'spindle', 'camera', 'safety', 'sensor']),
+  vendorModel: z.string().trim().min(1).max(140),
+  transport: z.enum(['simulation', 'ethercat', 'modbus-tcp', 'serial', 'canopen', 'ethernet', 'usb', 'hardwired']),
+  port: z.string().trim().min(1).max(120),
+  baudOrRate: z.string().trim().min(1).max(60),
+  unitOrNodeId: z.string().trim().min(1).max(60),
+  firmwareOrRev: z.string().trim().min(1).max(60),
+  adapterId: adapterIdSchema.nullable().optional(),
+  axisId: axisSchema.nullable().optional(),
+  enabled: z.boolean(),
+  isSimulated: z.boolean(),
+  notes: z.string().trim().max(500),
 });
 
 function assertTrustedSender(event: IpcMainInvokeEvent) {
@@ -495,6 +512,42 @@ export function registerIpcHandlers(database: AppDatabase, gateway: HardwareGate
       notes: z.string().trim().max(400),
     }).parse(input);
     return database.updateSafetyChecklistItem(req.id, req.verifiedByEngineering, req.notes);
+  });
+
+  registerHandler('hardware:scan-ports', () => scanHostPorts());
+
+  registerHandler('hardware:create', (_event, input) =>
+    database.createHardwareDevice(hardwareDeviceSchema.parse(input)),
+  );
+
+  registerHandler('hardware:update', async (_event, input) => {
+    const parsed = hardwareDeviceSchema.extend({ id: z.string().min(1) }).parse(input);
+    const saved = database.updateHardwareDevice(parsed);
+    if (saved.id === 'hw-servo-a') {
+      gateway.setRotaryAxisEnabled(saved.enabled);
+    }
+    if (saved.isPrimaryController && saved.adapterId) {
+      await gateway.selectAdapter(saved.adapterId);
+    }
+    return saved;
+  });
+
+  registerHandler('hardware:delete', (_event, input) =>
+    database.deleteHardwareDevice(z.string().min(1).parse(input)),
+  );
+
+  registerHandler('hardware:probe', async (_event, input) => {
+    const device = database.getHardwareDevice(z.string().min(1).parse(input));
+    const result = await probeHardwareDevice(device, gateway.getMachineStatus());
+    database.recordHardwareProbe(device.id, result.ok, result.message, result.latencyMs, result.checkedAt);
+    return result;
+  });
+
+  registerHandler('hardware:activate-controller', async (_event, input) => {
+    const id = z.string().min(1).parse(input);
+    const savedProfile = database.activateControllerDevice(id);
+    await gateway.selectAdapter(savedProfile.controllerAdapter);
+    return savedProfile;
   });
 
   registerHandler('reports:export', async () => {

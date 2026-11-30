@@ -50,6 +50,13 @@ const api: MachineApi = {
   updateSafetyChecklistItem: (id, verifiedByEngineering, notes) =>
     ipcRenderer.invoke('settings:update-safety-checklist', { id, verifiedByEngineering, notes }),
 
+  scanHostPorts: () => ipcRenderer.invoke('hardware:scan-ports'),
+  createHardwareDevice: (input) => ipcRenderer.invoke('hardware:create', input),
+  updateHardwareDevice: (input) => ipcRenderer.invoke('hardware:update', input),
+  deleteHardwareDevice: (id) => ipcRenderer.invoke('hardware:delete', id),
+  probeHardwareDevice: (id) => ipcRenderer.invoke('hardware:probe', id),
+  activateControllerDevice: (id) => ipcRenderer.invoke('hardware:activate-controller', id),
+
   exportReport: () => ipcRenderer.invoke('reports:export'),
   exportPdfReport: (request) => ipcRenderer.invoke('reports:export-pdf', request),
   runIntegrityCheck: () => ipcRenderer.invoke('database:integrity-check'),

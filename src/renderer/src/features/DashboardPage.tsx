@@ -44,6 +44,7 @@ import {
 export type PageId =
   | 'dashboard'
   | 'machine'
+  | 'hardware'
   | 'diamonds'
   | 'cutting'
   | 'polishing'
