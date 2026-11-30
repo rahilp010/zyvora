@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Activity,
   ArrowDownRight,
@@ -65,7 +65,13 @@ export function MachineControlPage({
   const [spindleRpm, setSpindleRpm] = useState(3400);
   const [recoveryConfirmed, setRecoveryConfirmed] = useState(false);
 
+  useEffect(() => {
+    setSelectedAdapter(snapshot.profile.controllerAdapter);
+    setEndpoint(snapshot.profile.controllerEndpoint);
+  }, [snapshot.profile.controllerAdapter, snapshot.profile.controllerEndpoint]);
+
   const connected = snapshot.machine.connected;
+  const isSim = snapshot.machine.operatingMode === 'simulation';
   const isFaulted = ['FAULT', 'SAFETY_STOP', 'COMMUNICATION_LOST'].includes(snapshot.machine.state);
 
   return (
@@ -73,9 +79,31 @@ export function MachineControlPage({
       <Callout
         tone="blue"
         icon={<Sparkles size={18} />}
-        title="Vendor-agnostic Hardware Communication Layer & Axis Workbench"
-        message="Swap motion controller adapters (EtherCAT, Modbus TCP, USB-Serial/GRBL, CANopen, Vendor Ethernet, Simulation) without rewriting application code. Enable Test-Rig Mode to verify X/Y/Z/(A) motion with spindle rotation locked."
-        trailing={<span className={PILL_CLASS}>{snapshot.machine.testRigMode ? 'TEST RIG' : 'SIMULATION'}</span>}
+        title={isSim ? 'Simulation Mode Active — Virtual Controller' : 'Production Real Hardware Mode — Vendor-Agnostic Gateway'}
+        message={
+          isSim
+            ? 'Running on virtual simulation controller. All axis positions, spindle RPM and safety trips are simulated. Click "Switch to Real Mode" to return to physical hardware.'
+            : 'Default Production Real Mode: reads live positions, ports, spindle and safety state from physical hardware adapters (Modbus TCP, EtherCAT, USB-Serial/GRBL, CANopen, Vendor Ethernet). Switch to Simulation Mode anytime with one click.'
+        }
+        trailing={
+          <div className="flex items-center gap-2">
+            <span className={PILL_CLASS}>
+              {isSim ? (snapshot.machine.testRigMode ? 'SIM · TEST RIG' : 'SIMULATION') : connected ? 'REAL · ONLINE' : 'REAL · OFFLINE'}
+            </span>
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() =>
+                void onAction(
+                  () => window.zyvora.switchOperatingMode(isSim ? 'production' : 'simulation'),
+                  isSim ? 'Switched to Production Real Hardware Mode.' : 'Switched to Simulation Mode.',
+                )
+              }
+            >
+              {isSim ? 'Switch to Real Mode' : 'Switch to Simulation'}
+            </Button>
+          </div>
+        }
       />
 
       <section className="mb-[14px] grid grid-cols-1 gap-[14px] lg:grid-cols-[minmax(0,1.25fr)_minmax(290px,0.75fr)]">
@@ -130,7 +158,10 @@ export function MachineControlPage({
                 Transport: {snapshot.capabilities.transport} · Max rate {snapshot.capabilities.maxCommandRateHz} Hz
               </span>
             </div>
-            <StatusBadge label={getStateLabel(snapshot.machine.state)} tone={getStateTone(snapshot.machine.state)} />
+            <StatusBadge
+              label={getStateLabel(snapshot.machine.state, snapshot.machine.simulation)}
+              tone={getStateTone(snapshot.machine.state)}
+            />
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#eef0f4] pt-3">
@@ -334,18 +365,55 @@ export function MachineControlPage({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-[11px] xl:grid-cols-3">
-          {snapshot.axes.map((axis) => (
-            <AxisControlCard
-              key={axis.axis}
-              axis={axis}
-              increment={axis.unit === 'deg' ? degIncrement : increment}
-              speedMmS={speedMmS}
-              connected={connected}
-              busy={busy}
-              onAction={onAction}
-            />
-          ))}
+        <div className="grid grid-cols-1 gap-[11px] xl:grid-cols-4">
+          {snapshot.axisConfigs.map((cfg) => {
+            const liveAxis = snapshot.axes.find((a) => a.axis === cfg.axis);
+            if (!cfg.enabled || !liveAxis) {
+              return (
+                <article key={cfg.axis} className="flex min-w-0 flex-col justify-between rounded-lg border border-dashed border-[#dde3ee] bg-[#fafbfd] p-[13px]">
+                  <div className="flex items-center gap-[9px]">
+                    <div className={AXIS_LETTER_CLASS}>{cfg.axis}</div>
+                    <div className="flex flex-1 flex-col gap-[3px]">
+                      <strong className="text-[10px] font-bold text-[#45536b]">{cfg.axis} axis</strong>
+                      <span className="text-[8px] text-[#9ba5b4]">
+                        {cfg.unit === 'deg' ? 'Rotary' : 'Linear'} · [{cfg.travelMin}, +{cfg.travelMax}] {cfg.unit}
+                      </span>
+                    </div>
+                    <StatusBadge label="Disabled" tone="neutral" />
+                  </div>
+                  <div className="my-3 rounded-[6px] border border-[#eff1f5] bg-white px-2.5 py-3 text-center text-[8.5px] text-[#8d99a9]">
+                    Axis {cfg.axis} is currently disabled in hardware profile.
+                  </div>
+                  <Button
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() =>
+                      void onAction(
+                        () =>
+                          cfg.axis === 'A'
+                            ? window.zyvora.updateDiscoveryProfile({ rotaryAxisEnabled: true })
+                            : window.zyvora.saveAxisConfiguration({ ...cfg, enabled: true }),
+                        `Enabled ${cfg.axis} axis.`,
+                      )
+                    }
+                  >
+                    Enable {cfg.axis} axis
+                  </Button>
+                </article>
+              );
+            }
+            return (
+              <AxisControlCard
+                key={cfg.axis}
+                axis={liveAxis}
+                increment={liveAxis.unit === 'deg' ? degIncrement : increment}
+                speedMmS={speedMmS}
+                connected={connected}
+                busy={busy}
+                onAction={onAction}
+              />
+            );
+          })}
         </div>
       </section>
 

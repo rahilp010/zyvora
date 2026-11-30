@@ -27,6 +27,7 @@ import type {
   NewInspectionInput,
   NewJobInput,
   NewRecipeInput,
+  OperatingMode,
   ProcessRecipe,
   RoadmapStageStatus,
   SafetyChecklistItem,
@@ -255,11 +256,14 @@ const DEFAULT_DISCOVERY_PROFILE: MachineDiscoveryProfile = {
   diamondType: 'Both natural and lab-grown',
   cuttingProcesses: ['Brilliant cut', 'Faceting', 'Polishing'],
   rotaryAxisEnabled: false,
-  hardwareSummary: 'Pending vendor confirmation · Closed-loop servo + linear encoders target (±5 µm)',
+  hardwareSummary: 'Production physical hardware profile · Modbus TCP / EtherCAT / Serial ports',
   automationLevel: 'Operator-assisted automation',
   positioningTargetUm: 5,
-  controllerAdapter: 'simulation',
-  controllerEndpoint: 'virtual://local-sim',
+  operatingMode: 'production',
+  controllerAdapter: 'modbus-tcp',
+  controllerEndpoint: '192.168.10.50:502',
+  realControllerAdapter: 'modbus-tcp',
+  realControllerEndpoint: '192.168.10.50:502',
   activeOperator: 'A. Morgan',
   activeRole: 'Administrator',
   testRigMode: false,
@@ -930,9 +934,40 @@ export class AppDatabase {
   }
 
   updateDiscoveryProfile(patch: Partial<MachineDiscoveryProfile>): MachineDiscoveryProfile {
+    const current = this.getDiscoveryProfile();
+    const nextMode: OperatingMode =
+      patch.operatingMode ??
+      (patch.controllerAdapter === 'simulation'
+        ? 'simulation'
+        : patch.controllerAdapter !== undefined
+          ? 'production'
+          : current.operatingMode);
+
+    const nextRealAdapter =
+      patch.realControllerAdapter ??
+      (patch.controllerAdapter && patch.controllerAdapter !== 'simulation'
+        ? patch.controllerAdapter
+        : current.realControllerAdapter);
+
+    const nextRealEndpoint =
+      patch.realControllerEndpoint ??
+      (patch.controllerEndpoint && patch.controllerEndpoint !== 'virtual://local-sim' && nextMode === 'production'
+        ? patch.controllerEndpoint
+        : current.realControllerEndpoint);
+
+    const nextControllerAdapter: ControllerAdapterId =
+      nextMode === 'simulation' ? 'simulation' : nextRealAdapter;
+    const nextControllerEndpoint: string =
+      nextMode === 'simulation' ? 'virtual://local-sim' : nextRealEndpoint;
+
     const next: MachineDiscoveryProfile = {
-      ...this.getDiscoveryProfile(),
+      ...current,
       ...patch,
+      operatingMode: nextMode,
+      realControllerAdapter: nextRealAdapter,
+      realControllerEndpoint: nextRealEndpoint,
+      controllerAdapter: nextControllerAdapter,
+      controllerEndpoint: nextControllerEndpoint,
       updatedAt: now(),
     };
     this.transaction(() => {
@@ -947,24 +982,85 @@ export class AppDatabase {
         this.db.prepare('UPDATE hardware_devices SET enabled = ?, updated_at = ? WHERE id = ?')
           .run(patch.rotaryAxisEnabled ? 1 : 0, next.updatedAt, 'hw-servo-a');
       }
-      if (patch.controllerAdapter !== undefined || patch.controllerEndpoint !== undefined) {
-        this.db
-          .prepare(
-            `UPDATE hardware_devices
-             SET adapter_id = ?, transport = ?, port = ?, is_simulated = ?, updated_at = ?
-             WHERE is_primary_controller = 1`,
-          )
-          .run(
-            next.controllerAdapter,
-            adapterToTransport(next.controllerAdapter),
-            next.controllerEndpoint,
-            next.controllerAdapter === 'simulation' ? 1 : 0,
-            next.updatedAt,
-          );
-      }
-      this.audit('profile.updated', 'settings', 'discovery_profile', `${next.controllerAdapter} / rotary=${next.rotaryAxisEnabled}`);
+      this.syncPrimaryControllerRow(next);
+      this.audit('profile.updated', 'settings', 'discovery_profile', `${next.operatingMode}:${next.controllerAdapter} / rotary=${next.rotaryAxisEnabled}`);
     });
     return next;
+  }
+
+  setOperatingMode(mode: OperatingMode): MachineDiscoveryProfile {
+    const saved = this.updateDiscoveryProfile({ operatingMode: mode });
+    this.transaction(() => {
+      this.db
+        .prepare('UPDATE hardware_devices SET is_simulated = ?, updated_at = ? WHERE category != ?')
+        .run(mode === 'simulation' ? 1 : 0, saved.updatedAt, 'controller');
+      this.audit('mode.switched', 'settings', 'operating_mode', `${mode} (${saved.controllerAdapter} @ ${saved.controllerEndpoint})`);
+    });
+    return saved;
+  }
+
+  clearSampleData(): string {
+    this.transaction(() => {
+      this.db.exec(`
+        DELETE FROM execution_runs;
+        DELETE FROM machine_programs;
+        DELETE FROM process_recipes;
+        DELETE FROM jobs;
+        DELETE FROM diamonds;
+        DELETE FROM vision_inspections;
+        DELETE FROM calibration_records;
+        DELETE FROM machine_events;
+      `);
+      this.audit('workspace.sample_data_cleared', 'database', 'workspace', 'Cleared sample workflow records for real production data');
+    });
+    return 'Cleared sample jobs, diamonds, recipes, programs, runs, inspections, calibrations and events. Hardware & safety settings preserved.';
+  }
+
+  private syncPrimaryControllerRow(profile: MachineDiscoveryProfile) {
+    if (profile.operatingMode === 'simulation') {
+      this.db.prepare("UPDATE hardware_devices SET is_primary_controller = 0, updated_at = ? WHERE category = 'controller'").run(profile.updatedAt);
+      this.db
+        .prepare(
+          `UPDATE hardware_devices
+           SET adapter_id = 'simulation',
+               transport = 'simulation',
+               port = 'virtual://local-sim',
+               is_simulated = 1,
+               is_primary_controller = 1,
+               updated_at = ?
+           WHERE id = 'hw-controller-sim'`,
+        )
+        .run(profile.updatedAt);
+      return;
+    }
+
+    const matchingCustom = this.db
+      .prepare(
+        `SELECT id FROM hardware_devices
+         WHERE category = 'controller' AND id != 'hw-controller-sim' AND id != 'hw-controller-primary'
+           AND adapter_id = ? AND port = ?
+         LIMIT 1`,
+      )
+      .get(profile.realControllerAdapter, profile.realControllerEndpoint) as { id?: string } | undefined;
+
+    this.db
+      .prepare(
+        `UPDATE hardware_devices
+         SET adapter_id = ?, transport = ?, port = ?, is_simulated = 0, updated_at = ?
+         WHERE id = 'hw-controller-primary'`,
+      )
+      .run(
+        profile.realControllerAdapter,
+        adapterToTransport(profile.realControllerAdapter),
+        profile.realControllerEndpoint,
+        profile.updatedAt,
+      );
+
+    this.db.prepare("UPDATE hardware_devices SET is_primary_controller = 0, updated_at = ? WHERE category = 'controller'").run(profile.updatedAt);
+    const activeId = matchingCustom?.id ?? 'hw-controller-primary';
+    this.db
+      .prepare('UPDATE hardware_devices SET is_primary_controller = 1, enabled = 1, updated_at = ? WHERE id = ?')
+      .run(profile.updatedAt, activeId);
   }
 
   getHardwareDevices(): HardwareDevice[] {
@@ -1046,10 +1142,15 @@ export class AppDatabase {
         );
       if (existing.isPrimaryController) {
         const currentProfile = this.getDiscoveryProfile();
+        const nextAdapter = input.adapterId ?? currentProfile.controllerAdapter;
+        const isSim = nextAdapter === 'simulation';
         const nextProfile: MachineDiscoveryProfile = {
           ...currentProfile,
-          controllerAdapter: input.adapterId ?? currentProfile.controllerAdapter,
+          operatingMode: isSim ? 'simulation' : 'production',
+          controllerAdapter: nextAdapter,
           controllerEndpoint: input.port.trim(),
+          realControllerAdapter: isSim ? currentProfile.realControllerAdapter : nextAdapter,
+          realControllerEndpoint: isSim ? currentProfile.realControllerEndpoint : input.port.trim(),
           updatedAt: ts,
         };
         this.db
@@ -1125,10 +1226,15 @@ export class AppDatabase {
                 ? 'canopen'
                 : 'vendor-ethernet');
     const ts = now();
+    const isSimulation = adapterId === 'simulation';
+    const current = this.getDiscoveryProfile();
     const nextProfile: MachineDiscoveryProfile = {
-      ...this.getDiscoveryProfile(),
+      ...current,
+      operatingMode: isSimulation ? 'simulation' : 'production',
       controllerAdapter: adapterId,
       controllerEndpoint: device.port,
+      realControllerAdapter: isSimulation ? current.realControllerAdapter : adapterId,
+      realControllerEndpoint: isSimulation ? current.realControllerEndpoint : device.port,
       updatedAt: ts,
     };
     this.transaction(() => {
@@ -1136,6 +1242,9 @@ export class AppDatabase {
       this.db
         .prepare('UPDATE hardware_devices SET is_primary_controller = 1, adapter_id = ?, enabled = 1, updated_at = ? WHERE id = ?')
         .run(adapterId, ts, id);
+      this.db
+        .prepare('UPDATE hardware_devices SET is_simulated = ?, updated_at = ? WHERE category != ?')
+        .run(isSimulation ? 1 : 0, ts, 'controller');
       this.db
         .prepare(
           `INSERT INTO application_settings (key, value_json, updated_at)
@@ -1463,6 +1572,95 @@ export class AppDatabase {
         this.db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)').run(3, now());
       });
     }
+
+    if (version < 4) {
+      this.transaction(() => {
+        const ts = now();
+        const currentProfile = this.getDiscoveryProfile();
+        const migratedRealAdapter =
+          currentProfile.controllerAdapter && currentProfile.controllerAdapter !== 'simulation'
+            ? currentProfile.controllerAdapter
+            : 'modbus-tcp';
+        const migratedRealEndpoint =
+          currentProfile.controllerEndpoint && currentProfile.controllerEndpoint !== 'virtual://local-sim'
+            ? currentProfile.controllerEndpoint
+            : '192.168.10.50:502';
+
+        const nextProfile: MachineDiscoveryProfile = {
+          ...currentProfile,
+          operatingMode: 'production',
+          controllerAdapter: migratedRealAdapter,
+          controllerEndpoint: migratedRealEndpoint,
+          realControllerAdapter: migratedRealAdapter,
+          realControllerEndpoint: migratedRealEndpoint,
+          updatedAt: ts,
+        };
+        this.db
+          .prepare(
+            `INSERT INTO application_settings (key, value_json, updated_at)
+             VALUES ('discovery_profile', ?, ?)
+             ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
+          )
+          .run(JSON.stringify(nextProfile), ts);
+
+        this.db
+          .prepare(
+            `UPDATE hardware_devices
+             SET name = 'ZYVORA Real Motion Controller',
+                 vendor_model = 'Industrial Hardware Gateway',
+                 transport = ?,
+                 port = ?,
+                 adapter_id = ?,
+                 firmware_or_rev = 'Hardware Read-Only',
+                 is_simulated = 0,
+                 is_primary_controller = 1,
+                 updated_at = ?
+             WHERE id = 'hw-controller-primary'`,
+          )
+          .run(adapterToTransport(migratedRealAdapter), migratedRealEndpoint, migratedRealAdapter, ts);
+
+        this.db
+          .prepare(
+            `UPDATE hardware_devices SET is_simulated = 0, updated_at = ?
+             WHERE id IN ('hw-servo-x', 'hw-servo-y', 'hw-servo-z', 'hw-servo-a', 'hw-spindle-vfd', 'hw-camera-coax', 'hw-safety-plc', 'hw-sensors-daq')`,
+          )
+          .run(ts);
+
+        const primaryExists = this.db.prepare("SELECT id FROM hardware_devices WHERE id = 'hw-controller-primary'").get();
+        const simExists = this.db.prepare("SELECT id FROM hardware_devices WHERE id = 'hw-controller-sim'").get();
+        if (primaryExists && !simExists) {
+          this.db
+            .prepare(
+              `INSERT INTO hardware_devices (
+                id, name, category, vendor_model, transport, port, baud_or_rate, unit_or_node_id,
+                firmware_or_rev, adapter_id, axis_id, enabled, is_simulated, is_primary_controller,
+                notes, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            )
+            .run(
+              'hw-controller-sim',
+              'ZYVORA Virtual Simulation Controller',
+              'controller',
+              'MockMotionController (Dry-Run & HIL)',
+              'simulation',
+              'virtual://local-sim',
+              '1000 Hz Cycle',
+              'Virtual Bus',
+              'SIM 2.0 (EtherCAT Model)',
+              'simulation',
+              null,
+              1,
+              1,
+              0,
+              'Offline virtual controller used when Simulation Mode is activated from the mode toggle.',
+              ts,
+              ts,
+            );
+        }
+
+        this.db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)').run(4, ts);
+      });
+    }
   }
 
   private seedDemoData() {
@@ -1496,20 +1694,39 @@ export class AppDatabase {
         `);
         insertHw.run(
           'hw-controller-primary',
-          'ZYVORA Primary Motion Controller',
+          'ZYVORA Real Motion Controller',
           'controller',
-          'MockMotionController / Gateway Adapter',
-          adapterToTransport(profile.controllerAdapter),
-          profile.controllerEndpoint,
-          '1000 Hz Cycle',
-          'Master 0',
-          'SIM 2.0 (EtherCAT Model)',
-          profile.controllerAdapter,
+          'Industrial Hardware Gateway (Modbus / EtherCAT / Serial)',
+          adapterToTransport(profile.realControllerAdapter),
+          profile.realControllerEndpoint,
+          '20–1000 Hz',
+          'Master / Unit #1',
+          'Hardware Read-Only',
+          profile.realControllerAdapter,
           null,
           1,
-          profile.controllerAdapter === 'simulation' ? 1 : 0,
+          0,
+          profile.operatingMode === 'production' ? 1 : 0,
+          'Primary physical controller bound to HardwareGateway in Production Real Mode.',
+          ts,
+          ts,
+        );
+        insertHw.run(
+          'hw-controller-sim',
+          'ZYVORA Virtual Simulation Controller',
+          'controller',
+          'MockMotionController (Dry-Run & HIL)',
+          'simulation',
+          'virtual://local-sim',
+          '1000 Hz Cycle',
+          'Virtual Bus',
+          'SIM 2.0 (EtherCAT Model)',
+          'simulation',
+          null,
           1,
-          'Primary controller bound to HardwareGateway. Switch adapters or configure physical port here.',
+          1,
+          profile.operatingMode === 'simulation' ? 1 : 0,
+          'Virtual simulation controller activated when switching into Simulation Mode.',
           ts,
           ts,
         );
@@ -1526,7 +1743,7 @@ export class AppDatabase {
           null,
           'X',
           1,
-          1,
+          0,
           0,
           'Linear stage travel [-50, +50] mm with closed-loop following error supervision.',
           ts,
@@ -1545,7 +1762,7 @@ export class AppDatabase {
           null,
           'Y',
           1,
-          1,
+          0,
           0,
           'Linear stage travel [-50, +50] mm with closed-loop following error supervision.',
           ts,
@@ -1564,7 +1781,7 @@ export class AppDatabase {
           null,
           'Z',
           1,
-          1,
+          0,
           0,
           'Vertical plunge & pressure-control feed axis [-50, +50] mm.',
           ts,
@@ -1583,7 +1800,7 @@ export class AppDatabase {
           null,
           'A',
           profile.rotaryAxisEnabled ? 1 : 0,
-          1,
+          0,
           0,
           'Optional rotary indexing axis (-360° to +360°); toggle enable in settings or here.',
           ts,
@@ -1602,7 +1819,7 @@ export class AppDatabase {
           null,
           null,
           1,
-          1,
+          0,
           0,
           'Respects Test-Rig Mode interlock (spindle rotation locked during axis-only verification).',
           ts,
@@ -1621,7 +1838,7 @@ export class AppDatabase {
           null,
           null,
           1,
-          1,
+          0,
           0,
           'Used in Camera & Vision for diamond centering, orientation detection, and table measurement.',
           ts,
@@ -1640,7 +1857,7 @@ export class AppDatabase {
           null,
           null,
           1,
-          1,
+          0,
           0,
           'Hardware safety loop operates independently of Electron and Windows.',
           ts,
@@ -1659,7 +1876,7 @@ export class AppDatabase {
           null,
           null,
           1,
-          1,
+          0,
           0,
           'Monitors thermal drift, spindle vibration, polishing force (N), and coolant flow (L/min).',
           ts,

@@ -272,7 +272,10 @@ export function PolishingPage({
         </div>
 
         <div className={`${PANEL_CLASS} p-[17px]`}>
-          <PanelHeading title="Execute polishing sequence & monitor" subtitle={`State: ${getStateLabel(snapshot.machine.state)}`} />
+          <PanelHeading
+            title="Execute polishing sequence & monitor"
+            subtitle={`State: ${getStateLabel(snapshot.machine.state, snapshot.machine.simulation)}`}
+          />
           <div className="mb-3 grid grid-cols-2 gap-2">
             <label className="flex flex-col gap-1 text-[8px] font-semibold text-[#69768a]">
               <span>Job</span>

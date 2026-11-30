@@ -3,6 +3,7 @@ import type { MachineApi } from '../shared/contracts';
 
 const api: MachineApi = {
   getSnapshot: () => ipcRenderer.invoke('app:snapshot'),
+  switchOperatingMode: (mode) => ipcRenderer.invoke('machine:switch-mode', mode),
   connectSimulation: (config) => ipcRenderer.invoke('machine:connect-simulation', config),
   disconnectSimulation: () => ipcRenderer.invoke('machine:disconnect-simulation'),
   pingController: () => ipcRenderer.invoke('machine:ping'),
@@ -62,6 +63,7 @@ const api: MachineApi = {
   runIntegrityCheck: () => ipcRenderer.invoke('database:integrity-check'),
   backupWorkspace: () => ipcRenderer.invoke('database:backup'),
   restoreWorkspace: () => ipcRenderer.invoke('database:restore'),
+  clearSampleData: () => ipcRenderer.invoke('database:clear-sample-data'),
 };
 
 contextBridge.exposeInMainWorld('zyvora', api);

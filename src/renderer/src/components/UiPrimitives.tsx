@@ -68,13 +68,13 @@ export function formatTime(value: string) {
   return new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-export function getStateLabel(state: MachineState) {
+export function getStateLabel(state: MachineState, simulation = false) {
   const labels: Record<MachineState, string> = {
     OFFLINE: 'Offline',
     CONNECTING: 'Connecting',
     CONNECTED_NOT_REFERENCED: 'Connected · Not referenced',
     REFERENCING: 'Referencing',
-    READY: 'Ready · simulation',
+    READY: simulation ? 'Ready · simulation' : 'Ready · hardware',
     RUNNING: 'Running',
     HOLDING: 'Holding',
     HELD: 'Held',

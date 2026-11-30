@@ -193,8 +193,10 @@ function App() {
         return (
           <DashboardPage
             snapshot={snapshot}
+            busy={busy}
             onNavigate={openPage}
             onAcknowledge={(id) => void runAction(() => window.zyvora.acknowledgeEvent(id), 'Event acknowledged.')}
+            onAction={runAction}
           />
         );
       case 'machine':
@@ -292,7 +294,8 @@ function App() {
               {snapshot?.profile.machineModel ?? 'Diamond cell'}
             </strong>
             <span className="truncate text-[10px] text-[#8e9bb0]">
-              {snapshot?.machine.adapterId ?? 'simulation'} · {snapshot?.machine.rotaryAxisEnabled ? 'X/Y/Z/A' : 'X/Y/Z'}
+              {snapshot?.machine.operatingMode === 'simulation' ? 'SIM' : 'REAL'} · {snapshot?.machine.adapterId ?? 'modbus-tcp'} ·{' '}
+              {snapshot?.machine.rotaryAxisEnabled ? 'X/Y/Z/A' : 'X/Y/Z'}
             </span>
           </div>
           <ChevronDown size={15} className="text-[#78879e]" />
@@ -392,11 +395,62 @@ function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 md:gap-[17px]">
-            <div className={PILL_CLASS}>
-              <span aria-hidden="true" className="h-[6px] w-[6px] rounded-full bg-[#d39a3c] shadow-[0_0_0_3px_rgba(211,154,60,0.13)]" />{' '}
-              {snapshot?.machine.testRigMode ? 'TEST RIG' : 'SIMULATION'}
+          <div className="flex items-center gap-2 md:gap-[12px]">
+            <div
+              className={`inline-flex items-center gap-[7px] rounded-[5px] border px-[7px] py-[5px] text-[7.5px] font-bold tracking-[0.7px] whitespace-nowrap md:px-[9px] md:text-[8px] ${
+                snapshot?.machine.operatingMode === 'simulation'
+                  ? 'border-[#f3e8cf] bg-[#fff8e9] text-[#a56d1c]'
+                  : snapshot?.machine.connected
+                    ? 'border-[#ccebd9] bg-[#ecf9f2] text-[#267b5d]'
+                    : 'border-[#dfe5ef] bg-[#f5f7fb] text-[#4e5d75]'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`h-[6px] w-[6px] rounded-full ${
+                  snapshot?.machine.operatingMode === 'simulation'
+                    ? 'bg-[#d39a3c] shadow-[0_0_0_3px_rgba(211,154,60,0.13)]'
+                    : snapshot?.machine.connected
+                      ? 'bg-[#349b72] shadow-[0_0_0_3px_#dff4e9]'
+                      : 'bg-[#8d99a9]'
+                }`}
+              />
+              {snapshot?.machine.operatingMode === 'simulation'
+                ? snapshot?.machine.testRigMode
+                  ? 'SIMULATION · TEST RIG'
+                  : 'SIMULATION MODE'
+                : snapshot?.machine.connected
+                  ? 'PRODUCTION · ONLINE'
+                  : 'PRODUCTION · REAL MODE'}
             </div>
+
+            <button
+              type="button"
+              disabled={busy || !snapshot}
+              onClick={() => {
+                const nextMode = snapshot?.machine.operatingMode === 'simulation' ? 'production' : 'simulation';
+                void runAction(
+                  () => window.zyvora.switchOperatingMode(nextMode),
+                  nextMode === 'simulation'
+                    ? 'Switched to Simulation Mode (virtual controller connected).'
+                    : 'Switched to Production Real Hardware Mode.',
+                );
+              }}
+              className={`inline-flex h-[28px] cursor-pointer items-center gap-1.5 rounded-[5px] border px-2.5 text-[8.5px] font-semibold whitespace-nowrap transition-colors ${
+                snapshot?.machine.operatingMode === 'simulation'
+                  ? 'border-[#cce3d6] bg-[#f1faf5] text-[#267658] hover:not-disabled:bg-[#e3f5eb]'
+                  : 'border-[#f0dec0] bg-[#fffaf0] text-[#9b6618] hover:not-disabled:bg-[#fef2d9]'
+              }`}
+              title={
+                snapshot?.machine.operatingMode === 'simulation'
+                  ? 'Return to Production Real Hardware Mode'
+                  : 'Switch to Simulation Mode for virtual dry-runs'
+              }
+            >
+              <Sparkles size={12} />
+              <span>{snapshot?.machine.operatingMode === 'simulation' ? 'Switch to Real Mode' : 'Switch to Simulation'}</span>
+            </button>
+
             <button
               type="button"
               className={`${ICON_BUTTON_CLASS} relative`}
@@ -419,7 +473,9 @@ function App() {
           <div className="mb-[17px] flex items-start justify-between gap-5 md:mb-[23px] md:items-end">
             <div>
               <div className={EYEBROW_CLASS}>
-                MACHINE WORKSPACE <span className="px-[5px] text-[#9cabc0]">•</span> {snapshot?.machine.adapterId ?? 'SIMULATION'}
+                {snapshot?.machine.operatingMode === 'simulation' ? 'SIMULATION WORKSPACE' : 'PRODUCTION WORKSPACE'}{' '}
+                <span className="px-[5px] text-[#9cabc0]">•</span> {snapshot?.machine.adapterId ?? 'modbus-tcp'}{' '}
+                <span className="px-[5px] text-[#9cabc0]">•</span> {snapshot?.machine.endpoint ?? '192.168.10.50:502'}
               </div>
               <h1 className="mt-[7px] mb-[5px] text-[21px] leading-[1.2] font-bold tracking-[-0.5px] text-[#26344b] md:text-[24px]">
                 {activePage.title}
@@ -457,13 +513,38 @@ function App() {
           <span className="hidden text-[8px] font-bold tracking-[0.8px] text-[#9aa4b3] md:inline">WORKSPACE</span>
         </div>
         <div className="flex min-w-0 items-center gap-[6px] whitespace-nowrap text-[#8d98a9] md:gap-[7px]">
-          <span aria-hidden="true" className="h-[6px] w-[6px] shrink-0 rounded-full bg-[#d39a3c] shadow-[0_0_0_3px_rgba(211,154,60,0.13)]" />
-          <strong className="text-[7px] tracking-[0.6px] text-[#a56d1c] md:text-[8px]">
-            {snapshot?.machine.testRigMode ? 'TEST-RIG MODE' : 'SIMULATION ONLY'}
+          <span
+            aria-hidden="true"
+            className={`h-[6px] w-[6px] shrink-0 rounded-full ${
+              snapshot?.machine.operatingMode === 'simulation'
+                ? 'bg-[#d39a3c] shadow-[0_0_0_3px_rgba(211,154,60,0.13)]'
+                : snapshot?.machine.connected
+                  ? 'bg-[#349b72] shadow-[0_0_0_3px_#dff4e9]'
+                  : 'bg-[#8d99a9]'
+            }`}
+          />
+          <strong
+            className={`text-[7px] tracking-[0.6px] md:text-[8px] ${
+              snapshot?.machine.operatingMode === 'simulation'
+                ? 'text-[#a56d1c]'
+                : snapshot?.machine.connected
+                  ? 'text-[#267b5d]'
+                  : 'text-[#55637a]'
+            }`}
+          >
+            {snapshot?.machine.operatingMode === 'simulation'
+              ? snapshot?.machine.testRigMode
+                ? 'SIMULATION · TEST-RIG'
+                : 'SIMULATION MODE'
+              : snapshot?.machine.connected
+                ? 'PRODUCTION · HARDWARE ONLINE'
+                : 'PRODUCTION · REAL MODE'}
           </strong>
           <span className="h-[13px] w-px bg-[#e4e8ef]" />
           <span className="hidden lg:inline">
-            {snapshot?.machine.connected ? `${snapshot.machine.controllerName}` : 'No physical controller connected'}
+            {snapshot?.machine.connected
+              ? `${snapshot.machine.controllerName} (${snapshot.machine.endpoint})`
+              : `Offline · ${snapshot?.machine.adapterId ?? 'modbus-tcp'} @ ${snapshot?.machine.endpoint ?? '192.168.10.50:502'}`}
           </span>
         </div>
         <span className="text-[8px] whitespace-nowrap text-[#98a2b1] tabular-nums md:text-[9px]">v0.1.0</span>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   CircleHelp,
@@ -230,6 +230,11 @@ export function SettingsPage({
 }) {
   const [profile, setProfile] = useState<MachineDiscoveryProfile>(snapshot.profile);
   const [axisConfigs, setAxisConfigs] = useState<AxisConfiguration[]>(snapshot.axisConfigs);
+
+  useEffect(() => {
+    setProfile(snapshot.profile);
+    setAxisConfigs(snapshot.axisConfigs);
+  }, [snapshot.profile, snapshot.axisConfigs]);
 
   const toggleProcess = (proc: string) => {
     const exists = profile.cuttingProcesses.includes(proc);
@@ -534,6 +539,21 @@ export function SettingsPage({
               onClick={() => void onAction(() => window.zyvora.restoreWorkspace(), 'Workspace backup restored.')}
             >
               <Upload size={14} /> Restore Backup
+            </Button>
+            <Button
+              variant="danger"
+              disabled={busy || snapshot.machine.state === 'RUNNING'}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    'Clear all sample/demo jobs, diamonds, recipes, programs, runs, inspections, calibrations and events? Your hardware devices, ports, axis limits and safety checklist will be kept.',
+                  )
+                ) {
+                  void onAction(() => window.zyvora.clearSampleData(), 'Sample workspace records cleared.');
+                }
+              }}
+            >
+              <RotateCcw size={14} /> Clear Sample Data
             </Button>
           </div>
         </div>

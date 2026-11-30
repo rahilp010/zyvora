@@ -11,6 +11,8 @@ export type ControllerAdapterId =
   | 'canopen'
   | 'vendor-ethernet';
 
+export type OperatingMode = 'production' | 'simulation';
+
 export type HardwareCategory =
   | 'controller'
   | 'servo'
@@ -249,7 +251,9 @@ export interface MachineStatus {
   state: MachineState;
   connected: boolean;
   simulation: boolean;
+  operatingMode: OperatingMode;
   adapterId: ControllerAdapterId;
+  endpoint: string;
   transport: string;
   controllerName: string;
   firmwareVersion: string;
@@ -505,8 +509,11 @@ export interface MachineDiscoveryProfile {
   hardwareSummary: string;
   automationLevel: 'Fully automatic cutting & polishing' | 'Operator-assisted automation';
   positioningTargetUm: number;
+  operatingMode: OperatingMode;
   controllerAdapter: ControllerAdapterId;
   controllerEndpoint: string;
+  realControllerAdapter: Exclude<ControllerAdapterId, 'simulation'>;
+  realControllerEndpoint: string;
   activeOperator: string;
   activeRole: UserRole;
   testRigMode: boolean;
@@ -671,6 +678,7 @@ export type PdfReportKind = 'production' | 'job' | 'calibration';
 
 export interface MachineApi {
   getSnapshot(): Promise<DashboardSnapshot>;
+  switchOperatingMode(mode: OperatingMode): Promise<MachineStatus>;
   connectSimulation(config?: Partial<ControllerConfig>): Promise<MachineStatus>;
   disconnectSimulation(): Promise<MachineStatus>;
   pingController(): Promise<{ ok: boolean; latencyMs: number; seq: number; message: string }>;
@@ -733,6 +741,7 @@ export interface MachineApi {
   runIntegrityCheck(): Promise<{ ok: boolean; details: string }>;
   backupWorkspace(): Promise<string>;
   restoreWorkspace(): Promise<string>;
+  clearSampleData(): Promise<string>;
 }
 
 declare global {

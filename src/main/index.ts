@@ -45,7 +45,7 @@ app.whenReady().then(async () => {
   database = new AppDatabase(join(app.getPath('userData'), 'zyvora.sqlite'));
 
   const profile = database.getDiscoveryProfile();
-  await gateway.selectAdapter(profile.controllerAdapter);
+  await gateway.selectAdapter(profile.controllerAdapter, profile.controllerEndpoint);
   gateway.setTestRigMode(profile.testRigMode);
   gateway.setRotaryAxisEnabled(profile.rotaryAxisEnabled);
   database.getAxisConfigs().forEach((cfg) => {
@@ -58,6 +58,33 @@ app.whenReady().then(async () => {
 
   registerIpcHandlers(database, gateway);
   createWindow();
+
+  if (profile.operatingMode === 'production') {
+    void (async () => {
+      try {
+        await gateway.connect({
+          adapterId: profile.realControllerAdapter,
+          endpoint: profile.realControllerEndpoint,
+          rotaryAxisEnabled: profile.rotaryAxisEnabled,
+          testRigMode: profile.testRigMode,
+        });
+        database.recordHardwareProbe(
+          'hw-controller-primary',
+          true,
+          `Auto-connected to ${profile.realControllerAdapter} @ ${profile.realControllerEndpoint}`,
+          0,
+          new Date().toISOString(),
+        );
+      } catch (reason) {
+        const message = reason instanceof Error ? reason.message : 'Controller did not respond on startup.';
+        try {
+          database.recordHardwareProbe('hw-controller-primary', false, message, 0, new Date().toISOString());
+        } catch {
+          // ignore if db closed on quick exit
+        }
+      }
+    })();
+  }
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

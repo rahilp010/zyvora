@@ -123,9 +123,11 @@ function deriveHardwareIndication(device: HardwareDevice, snapshot: DashboardSna
               ? 'warning'
               : 'neutral';
       const label =
-        m.state === 'READY' && m.simulation
-          ? 'Online · Ready (Sim)'
-          : getStateLabel(m.state);
+        m.state === 'READY'
+          ? m.simulation
+            ? 'Online · Ready (Sim)'
+            : 'Online · Ready'
+          : getStateLabel(m.state, m.simulation);
       return {
         label,
         tone,
@@ -133,7 +135,7 @@ function deriveHardwareIndication(device: HardwareDevice, snapshot: DashboardSna
           ? `Heartbeat ${m.heartbeatHealthy ? 'OK' : 'TIMEOUT'} (${m.heartbeatAgeMs} ms) · ${snapshot.capabilities.maxCommandRateHz} Hz`
           : `Adapter ${m.adapterId} disconnected · ready to connect`,
         metrics: [
-          { label: 'Machine state', value: getStateLabel(m.state), tone },
+          { label: 'Machine state', value: getStateLabel(m.state, m.simulation), tone },
           { label: 'Heartbeat', value: m.connected ? `${m.heartbeatAgeMs} ms` : 'Offline', tone: m.heartbeatHealthy ? 'success' : 'neutral' },
           { label: 'Axes', value: snapshot.capabilities.supportedAxes.join(' · ') || 'None' },
           { label: 'Mode', value: m.testRigMode ? 'Test-Rig (Spindle Locked)' : m.simulation ? 'Simulation' : 'Read-Only' },
@@ -372,12 +374,45 @@ export function HardwarePage({
       <Callout
         tone="blue"
         icon={<Cable size={18} />}
-        title="Hardware Management, Live Status & Host Port Registry"
-        message="Monitor controller, servo, spindle, optical camera, safety PLC and sensor statuses alongside live port bindings, bus rates, firmware revisions and real OS serial/TCP diagnostics."
+        title={
+          snapshot.machine.operatingMode === 'simulation'
+            ? 'Hardware Manager — Simulation Mode Active'
+            : 'Hardware Manager — Production Real Hardware Mode'
+        }
+        message={
+          snapshot.machine.operatingMode === 'simulation'
+            ? 'Running on virtual simulation hardware. Click "Switch to Real Mode" to inspect and connect physical controller ports, OS COM devices and live fieldbus endpoints.'
+            : 'Default Production Real Mode: manage physical controller connections, ports, live axis positions, spindle VFD, optical camera and independent safety inputs. Click "Switch to Simulation" to test virtually.'
+        }
         trailing={
-          <span className={PILL_CLASS}>
-            {snapshot.machine.testRigMode ? 'TEST RIG' : snapshot.machine.simulation ? 'SIMULATION' : 'HARDWARE READ-ONLY'}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className={PILL_CLASS}>
+              {snapshot.machine.operatingMode === 'simulation'
+                ? snapshot.machine.testRigMode
+                  ? 'SIM · TEST RIG'
+                  : 'SIMULATION'
+                : snapshot.machine.connected
+                  ? 'REAL · ONLINE'
+                  : 'REAL · OFFLINE'}
+            </span>
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() =>
+                void onAction(
+                  () =>
+                    window.zyvora.switchOperatingMode(
+                      snapshot.machine.operatingMode === 'simulation' ? 'production' : 'simulation',
+                    ),
+                  snapshot.machine.operatingMode === 'simulation'
+                    ? 'Switched to Production Real Hardware Mode.'
+                    : 'Switched to Simulation Mode.',
+                )
+              }
+            >
+              {snapshot.machine.operatingMode === 'simulation' ? 'Switch to Real Mode' : 'Switch to Simulation'}
+            </Button>
+          </div>
         }
       />
 

@@ -189,7 +189,9 @@ export function CuttingPage({
 
           <div className="mt-3 rounded-[7px] border border-[#edf0f5] bg-[#fafbfd] p-3">
             <div className="mb-1.5 flex items-center justify-between">
-              <strong className="text-[9px] text-[#35435a]">Machine State: {getStateLabel(snapshot.machine.state)}</strong>
+              <strong className="text-[9px] text-[#35435a]">
+                Machine State: {getStateLabel(snapshot.machine.state, snapshot.machine.simulation)}
+              </strong>
               <span className="text-[9px] font-bold text-[#4968b6] tabular-nums">{snapshot.machine.programProgress}%</span>
             </div>
             <ProgressBar progress={snapshot.machine.programProgress} />

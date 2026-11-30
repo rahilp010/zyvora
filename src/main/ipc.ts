@@ -257,6 +257,66 @@ export function registerIpcHandlers(database: AppDatabase, gateway: HardwareGate
 
   registerHandler('app:snapshot', () => getSnapshot());
 
+  registerHandler('machine:switch-mode', async (_event, input) => {
+    const mode = z.enum(['production', 'simulation']).parse(input);
+    if (gateway.getMachineStatus().state === 'RUNNING') {
+      throw new Error('Cannot switch operating mode while a machine program is running. Stop or abort first.');
+    }
+    const saved = database.setOperatingMode(mode);
+    await gateway.selectAdapter(saved.controllerAdapter, saved.controllerEndpoint);
+    if (mode === 'simulation') {
+      await gateway.connect({
+        adapterId: 'simulation',
+        endpoint: 'virtual://local-sim',
+        testRigMode: saved.testRigMode,
+        rotaryAxisEnabled: saved.rotaryAxisEnabled,
+      });
+      database.recordEvent({
+        eventCode: 'MOD-200',
+        severity: 'Info',
+        category: 'Controller',
+        source: 'ModeSwitch',
+        message: 'Switched to Simulation Mode (virtual simulation controller online).',
+        recommendedAction: 'Use Simulation Mode for virtual testing; click Switch to Real Mode to return to Production hardware.',
+        machineStateAtEvent: gateway.getMachineStatus().state,
+      });
+    } else {
+      try {
+        await gateway.connect({
+          adapterId: saved.realControllerAdapter,
+          endpoint: saved.realControllerEndpoint,
+          testRigMode: saved.testRigMode,
+          rotaryAxisEnabled: saved.rotaryAxisEnabled,
+        });
+        database.recordHardwareProbe(
+          'hw-controller-primary',
+          true,
+          `Connected to ${saved.realControllerAdapter} @ ${saved.realControllerEndpoint}`,
+          0,
+          new Date().toISOString(),
+        );
+      } catch (reason) {
+        database.recordHardwareProbe(
+          'hw-controller-primary',
+          false,
+          reason instanceof Error ? reason.message : 'Controller unreachable',
+          0,
+          new Date().toISOString(),
+        );
+      }
+      database.recordEvent({
+        eventCode: 'MOD-100',
+        severity: 'Info',
+        category: 'Controller',
+        source: 'ModeSwitch',
+        message: `Switched to Production Real Mode (${saved.realControllerAdapter} @ ${saved.realControllerEndpoint}).`,
+        recommendedAction: 'Check live hardware connections and ports in Hardware Manager.',
+        machineStateAtEvent: gateway.getMachineStatus().state,
+      });
+    }
+    return gateway.getMachineStatus();
+  });
+
   registerHandler('machine:connect-simulation', async (_event, input) => {
     const parsed = z
       .object({
@@ -267,7 +327,23 @@ export function registerIpcHandlers(database: AppDatabase, gateway: HardwareGate
       })
       .optional()
       .parse(input);
-    return gateway.connect(parsed);
+    if (parsed?.adapterId || parsed?.endpoint) {
+      database.updateDiscoveryProfile({
+        ...(parsed.adapterId ? { controllerAdapter: parsed.adapterId } : {}),
+        ...(parsed.endpoint ? { controllerEndpoint: parsed.endpoint } : {}),
+      });
+    }
+    const status = await gateway.connect(parsed);
+    if (parsed?.adapterId !== 'simulation') {
+      database.recordHardwareProbe(
+        'hw-controller-primary',
+        true,
+        `Connected ${status.adapterId} @ ${status.endpoint}`,
+        0,
+        new Date().toISOString(),
+      );
+    }
+    return status;
   });
 
   registerHandler('machine:disconnect-simulation', () => gateway.disconnect());
@@ -485,16 +561,19 @@ export function registerIpcHandlers(database: AppDatabase, gateway: HardwareGate
       hardwareSummary: z.string().trim().max(400).optional(),
       automationLevel: z.enum(['Fully automatic cutting & polishing', 'Operator-assisted automation']).optional(),
       positioningTargetUm: z.number().positive().max(100).optional(),
+      operatingMode: z.enum(['production', 'simulation']).optional(),
       controllerAdapter: adapterIdSchema.optional(),
       controllerEndpoint: z.string().trim().max(120).optional(),
+      realControllerAdapter: z.enum(['ethercat', 'modbus-tcp', 'serial-grbl', 'canopen', 'vendor-ethernet']).optional(),
+      realControllerEndpoint: z.string().trim().max(120).optional(),
       activeOperator: z.string().trim().min(1).max(80).optional(),
       activeRole: z.enum(['Viewer', 'Operator', 'Setup technician', 'Maintenance', 'Process engineer', 'Approver', 'Administrator']).optional(),
       testRigMode: z.boolean().optional(),
     }).parse(input);
 
     const saved = database.updateDiscoveryProfile(patch);
-    if (patch.controllerAdapter !== undefined) {
-      await gateway.selectAdapter(patch.controllerAdapter);
+    if (patch.controllerAdapter !== undefined || patch.controllerEndpoint !== undefined || patch.operatingMode !== undefined) {
+      await gateway.selectAdapter(saved.controllerAdapter, saved.controllerEndpoint);
     }
     if (patch.testRigMode !== undefined) {
       gateway.setTestRigMode(patch.testRigMode);
@@ -546,7 +625,7 @@ export function registerIpcHandlers(database: AppDatabase, gateway: HardwareGate
   registerHandler('hardware:activate-controller', async (_event, input) => {
     const id = z.string().min(1).parse(input);
     const savedProfile = database.activateControllerDevice(id);
-    await gateway.selectAdapter(savedProfile.controllerAdapter);
+    await gateway.selectAdapter(savedProfile.controllerAdapter, savedProfile.controllerEndpoint);
     return savedProfile;
   });
 
@@ -591,6 +670,7 @@ export function registerIpcHandlers(database: AppDatabase, gateway: HardwareGate
   });
 
   registerHandler('database:integrity-check', () => database.runIntegrityCheck());
+  registerHandler('database:clear-sample-data', () => database.clearSampleData());
 
   registerHandler('database:backup', async () => {
     const { canceled, filePath } = await dialog.showSaveDialog({

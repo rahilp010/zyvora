@@ -40,8 +40,13 @@ export class HardwareGateway {
     return this.controller.adapterId;
   }
 
-  async selectAdapter(adapterId: ControllerAdapterId) {
-    if (this.controller.adapterId === adapterId) return;
+  async selectAdapter(adapterId: ControllerAdapterId, endpoint?: string) {
+    if (this.controller.adapterId === adapterId) {
+      if (endpoint && this.controller instanceof IndustrialProtocolAdapter) {
+        this.controller.setEndpoint(endpoint);
+      }
+      return;
+    }
     await Promise.resolve(this.controller.disconnect()).catch(() => undefined);
     this.unsubscribeController?.();
 
@@ -54,7 +59,7 @@ export class HardwareGateway {
       const desc = CONTROLLER_ADAPTER_CATALOG.find((item) => item.adapterId === adapterId);
       this.controller = new IndustrialProtocolAdapter(
         adapterId,
-        desc?.defaultEndpoint ?? '127.0.0.1:502',
+        endpoint?.trim() || desc?.defaultEndpoint || '127.0.0.1:502',
       );
     }
 
@@ -65,8 +70,10 @@ export class HardwareGateway {
   }
 
   async connect(config?: Partial<ControllerConfig>): Promise<MachineStatus> {
-    if (config?.adapterId && config.adapterId !== this.controller.adapterId) {
-      await this.selectAdapter(config.adapterId);
+    if (config?.adapterId) {
+      await this.selectAdapter(config.adapterId, config.endpoint);
+    } else if (config?.endpoint && this.controller instanceof IndustrialProtocolAdapter) {
+      this.controller.setEndpoint(config.endpoint);
     }
     await this.controller.connect(config);
     this.recordTelemetrySample();
